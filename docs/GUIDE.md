@@ -11,8 +11,12 @@ npx zs init
 ```
 
 `<org>` is set once the repo is on the Zignuts GitHub. The package builds itself on install.
-To use a local clone instead, run `npm run build` in it, then `npm i -D /path/to/zignuts-ai-standards`.
-`pnpm add -D` works the same way.
+To use a local clone instead, run `npm install` in it (this also builds it), then
+`npm i -D /path/to/zignuts-ai-standards`.
+
+npm is the supported way to install. With pnpm (`pnpm add -D`), pnpm may block the package's
+build step. If `npx zs --help` fails after install, run `pnpm approve-builds`, approve
+`@zignuts/standards`, and install again.
 
 `zs init` detects your stack and writes:
 
@@ -74,6 +78,7 @@ npx zs brief --paths src/orders/index.ts --kind module
 ```
 
 The brief says the size of the change and lists the rules that apply, mandatory rules first.
+AI rules and principles (P-*) are always in `AGENTS.md`, so briefs leave them out.
 
 - Small: one to three files. The AI follows the listed rules.
 - Medium: an endpoint, component, page or query, or more than three files. The AI states a short plan first.
@@ -90,15 +95,27 @@ traceability check:
 
 ```
 New:
-- CODE-002 [blocking] lint: src/orders/service.ts 12:5 error 'x' is unused
-- ORD-001 [blocking] traceability: ORD-001: not-reviewed
+- CODE-002 [blocking] lint
+    src/orders/service.ts
+      12:5  error  x is assigned a value but never used  no-unused-vars
+    1 problem (1 error, 0 warnings)
+    re-run: npm run lint
+- ORD-001 [blocking] traceability
+    ORD-001: not-reviewed
 Baselined: 0
 Waived: 0
 ```
 
-Each line is a rule ID, its severity, the check that found it and the first line of its output.
-Run the check's command to see the full output. To read a rule, open `standards/` in this repo
-and search for the ID. Each rule says why it exists, what to do and what not to do.
+Each finding starts with the rule ID, its severity (`blocking`, `warning` or `info`) and the
+check that found it. Below that are the last lines of the check's output and the command to
+re-run it for the full output. To read a rule in full, run:
+
+```sh
+npx zs explain CODE-002
+```
+
+It prints why the rule exists, what to do, what not to do, how it is checked and the file it
+lives in. It also works for your business rules, such as `npx zs explain ORD-001`.
 
 Traceability problems: `no-verification` (add `verified_by`), `missing-file` (fix the `ref`
 path), `id-not-in-file` (mention the rule ID in that file), `not-reviewed` (review it, then set
@@ -120,9 +137,10 @@ waivers:
     approvedBy: tech-lead-name
 ```
 
-A waiver needs a reason, an end date and an approver. When it expires, `zs check` reports it.
-Security rules SEC-001 to SEC-007 can't be waived or turned off. To hide another rule from
-briefs, set `rules: { P-002: { level: off } }`.
+A waiver needs a `reason`, an `expires` date written as YYYY-MM-DD and an `approvedBy`;
+`zs` refuses a `policy.yaml` with a waiver that lacks any of them. When a waiver expires,
+`zs check` reports it. Security rules SEC-001 to SEC-007 can't be waived or turned off. To hide
+another rule from briefs, set `rules: { API-004: { level: off } }`.
 
 If a rule is wrong for everyone, tell its owner (see the README in this repo) so it gets fixed.
 
@@ -132,12 +150,15 @@ If a rule is wrong for everyone, tell its owner (see the README in this repo) so
 
 - `observe`: report only, never fails. The default for 30 days after `zs init` (`observeUntil`).
 - `guide`: prints findings, never fails. Used automatically once observe ends.
-- `enforce`: exit code 1 on a new, unwaived blocking finding. Use it in CI.
+- `enforce`: exit code 1 on a new, unwaived blocking finding. Use it in CI. A mistake in the
+  `.standards` files also fails the run, such as an unknown rule ID in `checks`, an expired
+  waiver or a waiver on a rule that can't be waived.
 
 Existing problems should not block new work. Install dependencies, run `npx zs check
 --write-baseline` once and commit `.standards/baseline.json`. Only new findings count after that.
 The baseline is per check: a baselined lint failure hides later lint failures too. Fix those
-checks soon, then write the baseline again.
+checks soon, then write the baseline again. A baseline never hides a rule that can't be waived,
+such as SEC-001: its findings stay new and keep failing `enforce` until they are fixed.
 
 To upgrade, install the new package version, set `standards:` in `policy.yaml` to it, run
 `npx zs generate` to refresh `AGENTS.md`, then run `npx zs check`.

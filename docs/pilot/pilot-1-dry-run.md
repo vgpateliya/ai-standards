@@ -1,8 +1,8 @@
-# Pilot dry run: bd-buddy
+# Pilot dry run: pilot project 1
 
 Date: 2026-11-20. Package version 0.1.0, built from this repo.
 
-bd-buddy is a client project, so this note records only generic findings about `zs`.
+Pilot project 1 is a client project, so this note records only generic findings about `zs`.
 It holds no client code, dependency lists, business rules, file names or file contents.
 
 ## How it was run
@@ -89,13 +89,14 @@ The copies have no `.git`. `brief --diff` failed with a raw git error about an u
    express/nest/fastify and no next/vite is not a frontend", or a profile override.
 2. Brief relevance: scope SEC and API rules by `changes` or `paths` so UI changes in a
    full-stack app do not get backend rules; scope SEC-009 to auth paths and SEC-010 to upload code.
-3. Replace the long "Also applies" line with a count, or drop principles from it.
+3. Resolved: principles are no longer in briefs; `AGENTS.md` lists them, and the "Also applies"
+   line points to `zs explain <ID>`.
 4. Infer the change kind from the path (a routes folder or `app/api/**/route.ts` is an endpoint).
 5. Risk paths miss auth files named by feature (for example `login.routes.ts` or
    `auth.controller.ts`); consider `**/*auth*.{ts,js}` after checking false positives.
 6. Baseline per check hides later failures of that check. Consider keying by the failing
    output, or refusing to baseline "command not found".
 7. Use the repo's package manager (pnpm, yarn) in generated checks.
-8. Show the adoption mode in `zs check` output, and print "Profile not confirmed" once.
+8. Show the adoption mode in `zs check` output. ("Profile not confirmed" is now printed once.)
 9. Resolved: `level: off` no longer turns off non-waivable rules (fix 6).
 10. Resolved: git installs build the package through the `prepare` script (fix 7).

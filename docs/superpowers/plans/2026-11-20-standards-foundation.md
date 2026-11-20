@@ -312,7 +312,7 @@ CLI commands (via `node:util` `parseArgs`); the standards directory is resolved 
 ### Task 9: Developer guide, README and pilot dry run
 
 **Files:**
-- Create: `docs/GUIDE.md`, `README.md`, `docs/pilot/bd-buddy-dry-run.md`
+- Create: `docs/GUIDE.md`, `README.md`, `docs/pilot/pilot-1-dry-run.md`
 
 **Interfaces:**
 - Consumes: the built CLI.
@@ -320,6 +320,6 @@ CLI commands (via `node:util` `parseArgs`); the standards directory is resolved 
 - [ ] **Step 1:** Write `docs/GUIDE.md`, at most ~120 lines, six sections matching the spec's "What developers get": Set up, Add business rules, Work as usual, Read a failure, When a rule doesn't fit, Stay current. Install command for now: `npm i -D git+ssh://<repo-url>` with a note that the URL is set once the repo is on the Zignuts GitHub; local use: `npx --prefix <path-to-zignuts-ai-standards> zs …`.
 - [ ] **Step 2:** Write `README.md`: what the repo is, folder map, how to add a rule (fields, ID prefixes, review by the domain owner), how to run tests.
 - [ ] **Step 3: Pilot dry run.** Copy `~/vimal/bd-buddy/bdbuddy_BE` and `~/vimal/bd-buddy/bdbuddy` to a temp directory with `rsync -a --exclude node_modules --exclude .git --exclude dist --exclude .env`, run `zs init`, `zs brief --paths src/routes/<a real route file>`, `zs check` (observe) in each copy. Never write to the real bd-buddy repos.
-- [ ] **Step 4:** Record in `docs/pilot/bd-buddy-dry-run.md`: detected profile, brief output, check output, and any detection or rule gaps found. Fix gaps in `DEP_TAGS` or rules that the dry run reveals, with a test for each fix.
+- [ ] **Step 4:** Record in `docs/pilot/pilot-1-dry-run.md`: detected profile, brief output, check output, and any detection or rule gaps found. Fix gaps in `DEP_TAGS` or rules that the dry run reveals, with a test for each fix.
 - [ ] **Step 5:** Run the full suite `npm test` and `npm run typecheck` → all pass.
 - [ ] **Step 6:** Commit `docs: add developer guide, README and bd-buddy dry run`.
