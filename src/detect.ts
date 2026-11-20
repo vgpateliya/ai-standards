@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { parse as parseYaml } from 'yaml';
 import type { AppProfile, Profile } from './types.js';
 
 export const DEP_TAGS: Record<string, string[]> = {
@@ -41,7 +42,7 @@ const PRISMA_PROVIDERS: Record<string, string> = {
   postgresql: 'postgres', mysql: 'mysql', sqlite: 'sqlite', mongodb: 'mongodb',
 };
 
-interface Manifest { dependencies?: Record<string, string>; devDependencies?: Record<string, string>; engines?: { node?: string } }
+interface Manifest { workspaces?: unknown; dependencies?: Record<string, string>; devDependencies?: Record<string, string>; engines?: { node?: string } }
 
 function readManifest(file: string): Manifest {
   try {
@@ -62,10 +63,48 @@ function prismaProvider(appDir: string): string | undefined {
   return m ? PRISMA_PROVIDERS[m[1]] : undefined;
 }
 
+function workspacePatterns(root: string): string[] {
+  const out: string[] = [];
+  const ws = readManifest(join(root, 'package.json')).workspaces;
+  const list = Array.isArray(ws) ? ws : ws && typeof ws === 'object' ? (ws as { packages?: unknown }).packages : undefined;
+  if (Array.isArray(list)) out.push(...list.filter((x): x is string => typeof x === 'string'));
+  const pnpm = join(root, 'pnpm-workspace.yaml');
+  if (existsSync(pnpm)) {
+    const doc = parseYaml(readFileSync(pnpm, 'utf8')) as { packages?: unknown } | null;
+    if (Array.isArray(doc?.packages)) out.push(...doc.packages.filter((x): x is string => typeof x === 'string'));
+  }
+  return out;
+}
+
+function expandPattern(root: string, pattern: string): string[] {
+  const pat = pattern.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
+  if (!pat || pat.startsWith('!') || pat.startsWith('/') || pat.split('/').includes('..')) return [];
+  const segs = pat.split('/');
+  const last = segs[segs.length - 1];
+  if (last === '*') {
+    const parent = segs.slice(0, -1);
+    if (parent.some((s) => s.includes('*'))) return [];
+    const base = join(root, ...parent);
+    if (!existsSync(base)) return [];
+    return readdirSync(base, { withFileTypes: true })
+      .filter((e) => e.isDirectory() && e.name !== 'node_modules' && !e.name.startsWith('.'))
+      .map((e) => [...parent, e.name].join('/'));
+  }
+  return segs.some((s) => s.includes('*')) ? [] : [pat];
+}
+
 export function detectProfile(root: string): Profile {
   const dirs: { rel: string; abs: string }[] = [];
   if (existsSync(join(root, 'package.json'))) {
     dirs.push({ rel: '.', abs: root });
+    const seen = new Set<string>();
+    for (const pat of workspacePatterns(root)) {
+      for (const rel of expandPattern(root, pat)) {
+        if (seen.has(rel) || !existsSync(join(root, rel, 'package.json'))) continue;
+        seen.add(rel);
+      }
+    }
+    for (const rel of [...seen].sort()) dirs.push({ rel, abs: join(root, rel) });
   } else {
     const subs = readdirSync(root, { withFileTypes: true })
       .filter((e) => e.isDirectory() && e.name !== 'node_modules' && !e.name.startsWith('.'))
