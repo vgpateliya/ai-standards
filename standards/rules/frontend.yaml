@@ -1,0 +1,135 @@
+# Frontend rules: state (FE-*), UI (UI-*) and SEO (SEO-*).
+
+- id: FE-001
+  title: Server state in a query cache
+  class: recommended
+  level: job
+  severity: warning
+  tags: [frontend, react-native]
+  enforce: { by: review }
+  why: Copying server data into local or global state goes stale and needs manual refetching.
+  do: Fetch and cache server data with a query library such as TanStack Query, and keep only client state in stores.
+  dont: Don't copy API responses into Redux, Zustand or useState to share them.
+
+- id: FE-002
+  title: URL holds shareable UI state
+  class: recommended
+  level: job
+  severity: warning
+  tags: [frontend]
+  enforce: { by: review }
+  why: State that lives only in memory is lost on refresh and cannot be shared as a link.
+  do: Keep filters, sort, page, active tab and selected item in the URL query string.
+  dont: Don't keep shareable view state only in component or store state.
+
+- id: FE-003
+  title: Next image component
+  class: recommended
+  level: technology
+  severity: warning
+  tags: [next]
+  enforce: { by: eslint, ref: "@next/next/no-img-element" }
+  why: The image component resizes, lazy-loads and reserves space, which protects page speed and layout.
+  do: Use next/image with width and height, or fill with sizes.
+  dont: Don't use a raw img tag for content images.
+
+- id: FE-004
+  title: Next font loader
+  class: recommended
+  level: technology
+  severity: warning
+  tags: [next]
+  enforce: { by: review }
+  why: The font loader self-hosts fonts and prevents layout shift and extra network requests.
+  do: Load fonts with next/font and apply them through the class name or CSS variable it returns.
+  dont: Don't add link tags or CSS imports for Google Fonts or other hosted fonts.
+
+- id: UI-001
+  title: Loading, empty and error states
+  class: recommended
+  level: job
+  severity: warning
+  tags: [frontend, react-native]
+  enforce: { by: review }
+  why: Views that only handle success show blank screens or crash when data is slow, empty or failing.
+  do: Give every view that loads data a loading state, an empty state and an error state with a retry.
+  dont: Don't render only the success case.
+
+- id: UI-002
+  title: Disabled and pending states for actions
+  class: recommended
+  level: job
+  severity: warning
+  tags: [frontend, react-native]
+  enforce: { by: review }
+  why: Buttons without a pending state invite double submits and duplicate records.
+  do: Disable the control and show progress while an action runs, and disable actions the user cannot take yet.
+  dont: Don't leave a submit button active while its request is in flight.
+
+- id: UI-003
+  title: Design tokens for colours and spacing
+  class: recommended
+  level: job
+  severity: warning
+  tags: [frontend]
+  enforce: { by: review }
+  why: Hard-coded values drift from the design and make theme changes slow.
+  do: Take colours, spacing, radii and font sizes from the design tokens or theme.
+  dont: Don't write hex colours or pixel spacing values in components.
+
+- id: UI-004
+  title: MUI theme values only
+  class: recommended
+  level: library
+  severity: warning
+  tags: [mui]
+  enforce: { by: review }
+  why: Values outside the theme break dark mode and brand changes.
+  do: Use theme palette keys and theme.spacing in sx and styled, and add new values to the theme.
+  dont: Don't hard-code colours or pixel values in sx or styled.
+
+- id: UI-005
+  title: No arbitrary Tailwind values
+  class: recommended
+  level: library
+  severity: warning
+  tags: [tailwind]
+  enforce: { by: review }
+  why: Arbitrary values bypass the design scale and spread one-off styles.
+  do: Use the configured scale classes, and add any new colour or size to the Tailwind theme first.
+  dont: Don't use arbitrary values such as bg-[#1a2b3c] or p-[13px].
+
+- id: UI-006
+  title: Respect reduced motion
+  class: recommended
+  level: library
+  severity: warning
+  tags: [motion]
+  enforce: { by: review }
+  why: Motion can make users with vestibular disorders feel ill.
+  do: Check prefers-reduced-motion, with useReducedMotion in Motion or matchMedia in GSAP, and skip or shorten non-essential animation.
+  dont: Don't run large, parallax or auto-playing animation for users who ask for reduced motion.
+
+- id: SEO-001
+  title: Page metadata through the SEO helper
+  class: recommended
+  level: technology
+  severity: warning
+  tags: [public-seo]
+  changes: [page]
+  enforce: { by: review }
+  why: Missing or inconsistent titles, descriptions and canonical URLs hurt search ranking and link previews.
+  do: Build each public page's metadata with the shared SEO helper, through generateMetadata in Next, with title, description, canonical URL and Open Graph image.
+  dont: Don't write page metadata by hand per page, or ship a public page without it.
+
+- id: SEO-002
+  title: Sitemap and noindex
+  class: recommended
+  level: job
+  severity: warning
+  tags: [public-seo]
+  changes: [page]
+  enforce: { by: review }
+  why: Search engines should find every public page and never index private ones.
+  do: List public pages in the generated sitemap, and mark sign-in, account and admin pages noindex.
+  dont: Don't let private or duplicate pages be indexed, or leave public pages out of the sitemap.

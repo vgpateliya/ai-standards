@@ -1,0 +1,201 @@
+# Engineering principles. Apply to every stack, so no tags.
+
+- id: P-001
+  title: Simplest approach first
+  class: recommended
+  level: principle
+  severity: info
+  enforce: { by: review }
+  why: Extra layers cost reading time and add bugs before they pay off.
+  do: Pick the simplest design that meets today's requirement, and add an abstraction when a second real case appears.
+  dont: Don't add patterns, layers or options for needs nobody has asked for.
+
+- id: P-002
+  title: Values as data, not repeated literals
+  class: recommended
+  level: principle
+  severity: warning
+  enforce: { by: eslint, ref: no-magic-numbers }
+  why: A literal repeated in several places drifts when only some copies are changed.
+  do: Put limits, statuses, URLs and messages in named constants or config, and reference them by name.
+  dont: Don't write the same literal value in two places.
+
+- id: P-003
+  title: One source of truth
+  class: recommended
+  level: principle
+  severity: warning
+  enforce: { by: review }
+  why: Two copies of the same fact disagree sooner or later, and nobody knows which one is right.
+  do: Keep each fact (a type, enum, price rule or permission list) in one place, and derive the rest from it.
+  dont: Don't copy a definition by hand between backend and frontend or across modules.
+
+- id: P-004
+  title: Config-driven lists
+  class: recommended
+  level: principle
+  severity: info
+  enforce: { by: review }
+  why: Lists written out by hand need code changes in several places to add one item.
+  do: Drive menus, table columns, form fields and status lists from a config array, and render them by mapping over it.
+  dont: Don't hand-write one block of markup or one branch per list item.
+
+- id: P-005
+  title: Lookup maps over if/else chains
+  class: recommended
+  level: principle
+  severity: info
+  enforce: { by: review }
+  why: Long branch chains are hard to read and easy to break when a case is added.
+  do: Use an object or Map from key to value or handler when choosing among more than three cases.
+  dont: Don't write long if/else or switch chains that only pick a value.
+
+- id: P-006
+  title: Generic over data types
+  class: recommended
+  level: principle
+  severity: info
+  enforce: { by: review }
+  why: Copies of the same logic per entity multiply bugs and fixes.
+  do: Write one generic function, hook or component with type parameters when the logic is the same across entities.
+  dont: Don't copy a function per entity when only the type differs.
+
+- id: P-007
+  title: Options object for three or more parameters
+  class: recommended
+  level: principle
+  severity: info
+  enforce: { by: eslint, ref: max-params }
+  why: Long positional parameter lists are easy to call in the wrong order.
+  do: Pass a single named options object when a function needs three or more parameters.
+  dont: Don't keep adding positional parameters to an existing function.
+
+- id: P-008
+  title: Split functions with more than two flags
+  class: recommended
+  level: principle
+  severity: info
+  enforce: { by: review }
+  why: Each boolean flag doubles the paths through a function and hides what a call does.
+  do: Split a function into separate, clearly named functions when it needs more than two boolean flags.
+  dont: Don't add another boolean flag to change what a function does.
+
+- id: P-009
+  title: Validate at boundaries
+  class: recommended
+  level: principle
+  severity: warning
+  enforce: { by: review }
+  why: Data checked once where it enters can be trusted everywhere inside.
+  do: Parse requests, env vars, queue messages and third-party responses into typed values where they enter the system.
+  dont: Don't pass unvalidated data inward, or re-check the same value deep in the code.
+
+- id: P-010
+  title: One error type
+  class: recommended
+  level: principle
+  severity: warning
+  enforce: { by: review }
+  why: Many error shapes make error handling and responses inconsistent.
+  do: Throw one application error type that carries a code and status, and map it to responses in one place.
+  dont: Don't throw strings or invent a new error shape per module.
+
+- id: P-011
+  title: Every list is paginated
+  class: recommended
+  level: principle
+  severity: warning
+  enforce: { by: review }
+  why: Collections that are small today grow until loading them all breaks the page or the server.
+  do: Load and return every list in pages with a size limit, from the database query to the API to the UI.
+  dont: Don't load or return a whole collection because it is small today.
+
+- id: P-012
+  title: Measure before optimizing
+  class: recommended
+  level: principle
+  severity: info
+  enforce: { by: review }
+  why: Guessed optimizations add complexity and often speed up the wrong thing.
+  do: Measure or profile first, and record the before and after numbers with the change.
+  dont: Don't add caching, memoization or clever code without numbers that show the need.
+
+- id: P-013
+  title: Stateless servers
+  class: recommended
+  level: principle
+  severity: warning
+  enforce: { by: review }
+  why: State held in one process is lost on restart and breaks when more instances run.
+  do: Keep sessions, uploads, locks and caches in shared stores such as the database, Redis or object storage.
+  dont: Don't keep request or user state in process memory or on local disk.
+
+- id: P-014
+  title: Idempotent writes
+  class: recommended
+  level: principle
+  severity: warning
+  enforce: { by: review }
+  why: Networks and queues retry, so a write that runs twice must not do harm.
+  do: Make writes safe to repeat with an idempotency key, an upsert or a unique constraint.
+  dont: Don't let a retried request create a duplicate record, email or charge.
+
+- id: P-015
+  title: Timeouts on external calls
+  class: recommended
+  level: principle
+  severity: warning
+  enforce: { by: review }
+  why: A call without a timeout can hang a request or worker forever.
+  do: Set an explicit timeout on every HTTP, database, queue and third-party SDK call, and handle the timeout error.
+  dont: Don't rely on library defaults, which are often no timeout at all.
+
+- id: P-016
+  title: Deny by default
+  class: recommended
+  level: principle
+  severity: warning
+  enforce: { by: review }
+  why: Access that is open until someone closes it gets forgotten and leaks.
+  do: Start every route, field and action with no access, and open it only through an explicit permission check.
+  dont: Don't make anything reachable just because no rule blocks it.
+
+- id: P-017
+  title: Cheap-now items by profile
+  class: recommended
+  level: principle
+  severity: info
+  enforce: { by: review }
+  why: Some choices take minutes on day one and weeks to retrofit later.
+  do: Store timestamps in UTC, and from the start add a tenant id when the profile is multi-tenant and locale and currency fields when it is multi-market.
+  dont: Don't defer these items to later when the profile says they will be needed.
+
+- id: P-018
+  title: Names say intent
+  class: recommended
+  level: principle
+  severity: info
+  enforce: { by: review }
+  why: Clear names make code readable without comments or guessing.
+  do: Name functions and variables for what they mean in the domain, such as isOverdue or approveInvoice.
+  dont: Don't use vague names such as data, temp, handle2 or utils.
+
+- id: P-019
+  title: Pure logic apart from I/O
+  class: recommended
+  level: principle
+  severity: info
+  enforce: { by: review }
+  why: Pure functions are easy to test and reuse; logic tangled with I/O is not.
+  do: Keep business rules in pure functions, and push database, network and clock calls to the edges.
+  dont: Don't mix calculations with queries or HTTP calls in one function.
+
+- id: P-020
+  title: Regression test per bug fix
+  class: recommended
+  level: principle
+  severity: warning
+  enforce: { by: test }
+  why: A bug without a test tends to come back.
+  do: Fix every bug together with a test that fails without the fix and passes with it.
+  dont: Don't close a bug fix with no test that guards it.

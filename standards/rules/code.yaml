@@ -1,0 +1,135 @@
+# Code quality (CODE-*) and testing (TEST-*).
+# CODE-001, CODE-002 and TEST-001 back the default checks in policy.yaml.
+
+- id: CODE-001
+  title: Type check passes
+  class: mandatory
+  level: job
+  severity: blocking
+  enforce: { by: tsc }
+  why: Type errors are bugs found before runtime.
+  do: Run the project's type check and fix every error before committing.
+  dont: Don't commit with type errors, or hide them with ts-ignore.
+
+- id: CODE-002
+  title: Lint passes
+  class: mandatory
+  level: job
+  severity: blocking
+  enforce: { by: eslint }
+  why: Lint catches real bugs and keeps code consistent across developers.
+  do: Run the project's linter and fix every error before committing.
+  dont: Don't commit with lint errors, or add eslint-disable comments to pass.
+
+- id: TEST-001
+  title: Test suite passes
+  class: mandatory
+  level: job
+  severity: blocking
+  enforce: { by: test }
+  why: A failing suite means a regression or a broken test, and both block safe releases.
+  do: Run the full test suite and make it pass before committing.
+  dont: Don't commit with failing tests, or skip tests to make the suite pass.
+
+- id: CODE-003
+  title: Strict TypeScript
+  class: recommended
+  level: technology
+  severity: warning
+  enforce: { by: tsc, ref: strict }
+  why: Non-strict mode lets null and implicit any bugs through.
+  do: Set strict to true in tsconfig.json.
+  dont: Don't turn strict, strictNullChecks or noImplicitAny off.
+
+- id: CODE-004
+  title: No any
+  class: recommended
+  level: technology
+  severity: warning
+  enforce: { by: eslint, ref: "@typescript-eslint/no-explicit-any" }
+  why: Each any turns off type checking for everything it touches.
+  do: Use a real type, a generic, or unknown narrowed by a type guard.
+  dont: Don't write any or cast through as any.
+
+- id: CODE-005
+  title: Constants module
+  class: recommended
+  level: job
+  severity: info
+  enforce: { by: review }
+  why: Shared values scattered across files drift apart.
+  do: Keep shared constants such as limits, statuses and route names in a constants module per app or module.
+  dont: Don't define the same constant in more than one file.
+
+- id: CODE-006
+  title: Env read only via validated config
+  class: recommended
+  level: job
+  severity: warning
+  enforce: { by: eslint, ref: n/no-process-env }
+  why: Scattered env reads fail late at runtime when a variable is missing or wrong.
+  do: Read and validate every env variable once at startup in a config module, and import values from it.
+  dont: Don't read process.env outside the config module.
+
+- id: CODE-007
+  title: No console.log
+  class: recommended
+  level: job
+  severity: warning
+  enforce: { by: eslint, ref: no-console }
+  why: Console output is unstructured, noisy and can leak data in production.
+  do: Use the project's logger with a level and structured fields.
+  dont: Don't commit console.log calls.
+
+- id: CODE-008
+  title: Maximum function size
+  class: recommended
+  level: job
+  severity: info
+  enforce: { by: eslint, ref: max-lines-per-function }
+  why: Long functions do several jobs and are hard to read and test.
+  do: Keep functions under 50 lines, and extract named helpers when they grow past it.
+  dont: Don't grow a function past 50 lines without splitting it.
+
+- id: CODE-009
+  title: Maximum file size
+  class: recommended
+  level: job
+  severity: info
+  enforce: { by: eslint, ref: max-lines }
+  why: Very large files mix concerns and cause merge conflicts.
+  do: Keep source files under 300 lines, and split them by responsibility when they grow past it.
+  dont: Don't keep adding unrelated code to a file that is already over 300 lines.
+
+- id: TEST-002
+  title: Regression test reproduces the bug
+  class: recommended
+  level: job
+  severity: warning
+  changes: [bugfix]
+  enforce: { by: test }
+  why: A test written after the fix may never have caught the bug.
+  do: Write a test that reproduces the bug and fails first, then fix the code, and name the ticket in the test name.
+  dont: Don't add a test that passes without the fix.
+
+- id: TEST-003
+  title: Factories, not shared fixtures
+  class: recommended
+  level: job
+  severity: info
+  enforce: { by: review }
+  why: Tests that share fixture data break each other when one changes it.
+  do: Build test data with factory functions that take overrides, and set only the fields a test cares about.
+  dont: Don't share one mutable fixture object or seed record across tests.
+
+- id: TEST-004
+  title: Integration test per endpoint
+  class: recommended
+  level: job
+  severity: warning
+  tags: [backend]
+  changes: [endpoint]
+  enforce: { by: test }
+  why: Unit tests miss wiring bugs in routing, validation, auth and serialization.
+  do: Add an integration test per endpoint for success, invalid input and unauthorized access.
+  dont: Don't ship an endpoint covered only by unit tests of its service.

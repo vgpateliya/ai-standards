@@ -1,0 +1,56 @@
+# Authorization model. Applies to both API and UI code.
+
+- id: AUTHZ-001
+  title: Permissions as resource:action
+  class: recommended
+  level: job
+  severity: warning
+  tags: [backend, frontend]
+  enforce: { by: review }
+  why: Checks on role names break every time a role is added or changed.
+  do: Name permissions resource:action, such as invoice:approve, and check permissions in code.
+  dont: Don't check role names such as admin in route or component code.
+
+- id: AUTHZ-002
+  title: Roles as data
+  class: recommended
+  level: job
+  severity: warning
+  tags: [backend, frontend]
+  enforce: { by: review }
+  why: Roles change with the client's organization, and code changes for that are slow and risky.
+  do: Keep the role-to-permission mapping in one config file or database table.
+  dont: Don't require a code change to add a role or change what a role can do.
+
+- id: AUTHZ-003
+  title: One policy per module
+  class: recommended
+  level: job
+  severity: warning
+  tags: [backend]
+  enforce: { by: review }
+  why: Checks scattered through handlers are easy to miss and hard to audit.
+  do: Put all of a module's permission and ownership checks in one policy file, such as orders.policy.ts, and call it from handlers.
+  dont: Don't write inline permission checks inside controllers or services.
+
+- id: AUTHZ-004
+  title: Same policy for API and UI
+  class: recommended
+  level: job
+  severity: warning
+  tags: [backend, frontend]
+  enforce: { by: review }
+  why: When the UI and API disagree, users see buttons that fail or miss actions they may take.
+  do: Drive the UI from the same permission list the API enforces, sent by the API or imported from shared code.
+  dont: Don't copy permission logic into the UI by hand, or rely on hiding a button instead of a server check.
+
+- id: AUTHZ-005
+  title: Guard map for routes
+  class: recommended
+  level: job
+  severity: warning
+  tags: [backend, frontend]
+  enforce: { by: test }
+  why: One map of route to permission makes gaps visible and auditable.
+  do: Declare the permission each route needs in one guard map, and add a test that fails when a route has no entry.
+  dont: Don't guard routes one by one in scattered code.

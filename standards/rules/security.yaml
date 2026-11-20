@@ -1,0 +1,118 @@
+# Security rules. All mandatory. SEC-001..SEC-007 can never be waived;
+# SEC-008..SEC-010 can be waived only with security-owner approval.
+
+- id: SEC-001
+  title: Auth on every non-public route
+  class: mandatory
+  level: job
+  severity: blocking
+  waivable: false
+  tags: [backend]
+  enforce: { by: test }
+  why: One unguarded route exposes data to anyone on the internet.
+  do: Require authentication on every route by default, and list the public routes explicitly in one place.
+  dont: Don't add a route that skips the auth middleware or guard.
+
+- id: SEC-002
+  title: Authorization per resource
+  class: mandatory
+  level: job
+  severity: blocking
+  waivable: false
+  tags: [backend]
+  enforce: { by: test }
+  why: Without a per-record check, a signed-in user can read or change other users' data by changing an id.
+  do: Check that the caller may act on the specific record, by ownership or permission, before reading or changing it.
+  dont: Don't trust a record id from the request without an ownership or permission check.
+
+- id: SEC-003
+  title: Tenant scoping on every query
+  class: mandatory
+  level: job
+  severity: blocking
+  waivable: false
+  tags: [multi-tenant]
+  enforce: { by: test }
+  why: A query without a tenant filter leaks one customer's data to another.
+  do: Scope every read and write by the caller's tenant id, taken from the auth context.
+  dont: Don't take the tenant id from the request body or query string, or write a query without it.
+
+- id: SEC-004
+  title: No secrets in code or logs
+  class: mandatory
+  level: job
+  severity: blocking
+  waivable: false
+  enforce: { by: semgrep, ref: p/secrets }
+  why: A committed or logged secret is copied everywhere and must be rotated.
+  do: Load secrets from the environment or a secret manager through validated config, and redact them in logs.
+  dont: Don't commit or log keys, tokens, passwords or connection strings.
+
+- id: SEC-005
+  title: Parameterized queries only
+  class: mandatory
+  level: job
+  severity: blocking
+  waivable: false
+  tags: [backend, sql, postgres, mysql, sqlite, prisma, mongoose, mongodb, supabase]
+  enforce: { by: semgrep, ref: p/sql-injection }
+  why: Queries built from strings allow injection attacks.
+  do: Pass every value through query parameters or the ORM's query builder.
+  dont: Don't concatenate or interpolate input into SQL, raw queries or Mongo filters, for example with $queryRawUnsafe or $where.
+
+- id: SEC-006
+  title: Validate all input at the boundary
+  class: mandatory
+  level: job
+  severity: blocking
+  waivable: false
+  tags: [backend]
+  enforce: { by: review }
+  why: Unvalidated input causes injection, crashes and corrupt data.
+  do: Validate body, params, query, headers and files with a schema such as zod before any logic runs, and reject unknown fields.
+  dont: Don't pass raw request input into services or the database.
+
+- id: SEC-007
+  title: No sensitive data in responses or logs
+  class: mandatory
+  level: job
+  severity: blocking
+  waivable: false
+  tags: [backend]
+  enforce: { by: review }
+  why: Leaked personal data and credentials break privacy law and client trust.
+  do: Build responses from an explicit field list, and mask personal data in logs.
+  dont: Don't return password hashes, tokens or internal fields, or log full request bodies, card data or personal data.
+
+- id: SEC-008
+  title: Security headers
+  class: mandatory
+  level: job
+  severity: blocking
+  tags: [backend]
+  enforce: { by: test }
+  why: Missing headers leave clients open to clickjacking, MIME sniffing and downgrade attacks.
+  do: Set HSTS, X-Content-Type-Options, Referrer-Policy and frame protection with a vetted middleware such as helmet.
+  dont: Don't turn headers off without a waiver approved by the security owner.
+
+- id: SEC-009
+  title: Rate limits on auth endpoints
+  class: mandatory
+  level: job
+  severity: blocking
+  tags: [backend]
+  enforce: { by: test }
+  why: Unlimited login and reset attempts allow brute force and credential stuffing.
+  do: Rate-limit login, signup, password reset and OTP endpoints per IP and per account, using a shared store such as Redis.
+  dont: Don't ship or loosen an auth endpoint limit without a waiver approved by the security owner.
+
+- id: SEC-010
+  title: Upload MIME type and size allowlist
+  class: mandatory
+  level: job
+  severity: blocking
+  tags: [uploads]
+  enforce: { by: test }
+  why: Unchecked uploads let attackers store malware, fill disks or serve scripts from your domain.
+  do: Accept only allowlisted MIME types, checked from file content, under a max size, and store files under generated names outside the web root.
+  dont: Don't accept any type or size, or skip the check without a waiver approved by the security owner.

@@ -1,0 +1,90 @@
+# Database and data access rules.
+
+- id: DB-001
+  title: Index filter, sort and foreign key columns
+  class: recommended
+  level: job
+  severity: warning
+  tags: [sql, postgres, mysql, sqlite, mongodb, prisma, mongoose, supabase]
+  enforce: { by: review }
+  why: Queries on unindexed columns slow down sharply as tables grow.
+  do: Add an index for every column used in a filter, a sort or a foreign key, in the same change that adds the query.
+  dont: Don't add a filter or sort on a large table without checking its index.
+
+- id: DB-002
+  title: No unbounded queries
+  class: recommended
+  level: job
+  severity: warning
+  tags: [sql, postgres, mysql, sqlite, mongodb, prisma, mongoose, supabase]
+  enforce: { by: review }
+  why: A query with no limit eventually loads a whole table into memory.
+  do: Give every query that can return many rows a limit, such as take in Prisma or limit in SQL and Mongoose.
+  dont: Don't call findMany, find or SELECT without a limit on a table that grows.
+
+- id: DB-003
+  title: Select only the fields you need
+  class: recommended
+  level: job
+  severity: warning
+  tags: [sql, postgres, mysql, sqlite, mongodb, prisma, mongoose, supabase]
+  enforce: { by: review }
+  why: Loading whole rows wastes memory and risks leaking sensitive columns.
+  do: List the needed fields with select in Prisma, a projection in Mongoose or named columns in SQL.
+  dont: Don't use SELECT * or load full documents when a few fields are enough.
+
+- id: DB-004
+  title: No N+1 queries
+  class: recommended
+  level: job
+  severity: warning
+  tags: [sql, postgres, mysql, sqlite, mongodb, prisma, mongoose, supabase]
+  enforce: { by: review }
+  why: One query per item turns a single page load into hundreds of round trips.
+  do: Load related data in one query with a join, include, populate or an IN batch.
+  dont: Don't run a query inside a loop over results.
+
+- id: DB-005
+  title: Transactions for multi-step writes
+  class: recommended
+  level: job
+  severity: warning
+  tags: [sql, postgres, mysql, sqlite, mongodb, prisma, mongoose, supabase]
+  enforce: { by: review }
+  why: Writes that partly succeed leave data inconsistent.
+  do: Wrap writes that must succeed or fail together in one database transaction.
+  dont: Don't make several dependent writes without a transaction.
+
+- id: DB-006
+  title: Two-step destructive migrations
+  class: recommended
+  level: job
+  severity: warning
+  tags: [sql, postgres, mysql, sqlite, mongodb, prisma, mongoose, supabase]
+  changes: [migration]
+  enforce: { by: review }
+  why: Dropping or renaming a column in one step breaks the running code during deploy.
+  do: Add the new structure and move code to it first, then drop or rename the old one in a later release.
+  dont: Don't drop, rename or retype a column or collection in the same release that stops using it.
+
+- id: DB-007
+  title: Prisma interactive transactions use tx
+  class: recommended
+  level: technology
+  severity: warning
+  tags: [prisma]
+  enforce: { by: review }
+  why: A call on the global client inside a transaction runs outside it and is not rolled back.
+  do: Use prisma.$transaction(async (tx) => ...) and make every query inside it through tx.
+  dont: Don't call the global prisma client inside a $transaction callback.
+
+- id: DB-008
+  title: Mongoose lean for reads
+  class: recommended
+  level: technology
+  severity: warning
+  tags: [mongoose]
+  enforce: { by: review }
+  why: Full Mongoose documents are much slower and heavier than plain objects.
+  do: Call .lean() on read-only queries whose results are returned or computed on, not saved.
+  dont: Don't load full documents just to send them in a response.

@@ -1,0 +1,111 @@
+# HTTP API conventions (API-*) and list endpoints (LIST-*).
+
+- id: API-001
+  title: One response envelope
+  class: recommended
+  level: job
+  severity: warning
+  tags: [backend]
+  enforce: { by: test }
+  why: One response shape lets every client parse results and errors the same way.
+  do: "Return { data, meta } on success and { error: { code, message, details } } on failure."
+  dont: Don't return bare arrays, or a different shape per endpoint.
+
+- id: API-002
+  title: Stable error codes
+  class: recommended
+  level: job
+  severity: warning
+  tags: [backend]
+  enforce: { by: review }
+  why: Clients branch on error codes; message text changes and is translated.
+  do: Give every error a stable UPPER_SNAKE code such as ORDER_NOT_FOUND, defined in one error code list.
+  dont: Don't make clients match on error message text, or reuse one code for different failures.
+
+- id: API-003
+  title: Consistent status code mapping
+  class: recommended
+  level: job
+  severity: warning
+  tags: [backend]
+  enforce: { by: test }
+  why: Correct status codes drive client retries, redirects to login and caching.
+  do: Map errors in one handler to 400 invalid input, 401 not signed in, 403 not allowed, 404 not found, 409 conflict and 500 unexpected.
+  dont: Don't return 200 with an error body, or 500 for invalid input.
+
+- id: API-004
+  title: Versioned API paths
+  class: recommended
+  level: job
+  severity: warning
+  tags: [backend]
+  enforce: { by: review }
+  why: Breaking a live API breaks mobile apps and integrations that cannot update at once.
+  do: Prefix routes with a version such as /v1, and ship breaking changes only under a new version.
+  dont: Don't remove, rename or retype a field in a published version; add new fields instead.
+
+- id: API-005
+  title: ISO 8601 UTC dates
+  class: recommended
+  level: job
+  severity: warning
+  tags: [backend]
+  enforce: { by: review }
+  why: Mixed date formats and time zones cause off-by-hours bugs across clients.
+  do: Send and accept dates as ISO 8601 strings in UTC, such as 2026-01-31T09:30:00Z.
+  dont: Don't send local times without an offset, or Unix timestamps in some fields and strings in others.
+
+- id: API-006
+  title: One field casing
+  class: recommended
+  level: job
+  severity: info
+  tags: [backend]
+  enforce: { by: review }
+  why: Mixed casing forces clients to map fields one by one.
+  do: Use camelCase for all JSON field names, unless the client's conventions set another casing for the whole API.
+  dont: Don't mix camelCase and snake_case in one API.
+
+- id: LIST-001
+  title: Maximum page size
+  class: recommended
+  level: job
+  severity: warning
+  tags: [backend]
+  enforce: { by: test }
+  why: A client asking for a huge page can overload the database and the server.
+  do: Default list endpoints to 20 items and cap the limit at 100.
+  dont: Don't let a client request an unbounded or unlimited page size.
+
+- id: LIST-002
+  title: Sort field allowlist
+  class: recommended
+  level: job
+  severity: warning
+  tags: [backend]
+  enforce: { by: test }
+  why: Sorting on any field allows slow unindexed queries and probing of hidden fields.
+  do: Accept sort=field or sort=-field only for fields in an allowlist for that endpoint, and reject others with 400.
+  dont: Don't pass the sort parameter straight to the database.
+
+- id: LIST-003
+  title: One filter syntax
+  class: recommended
+  level: job
+  severity: warning
+  tags: [backend]
+  enforce: { by: review }
+  why: One filter syntax lets clients and shared helpers build queries the same way everywhere.
+  do: Use filter[field]=value for equality and filter[field][op]=value for gte, lte, in and contains, on allowlisted fields only.
+  dont: Don't invent a filter format per endpoint, or accept filters on fields not in the allowlist.
+
+- id: LIST-004
+  title: Cursor or offset pagination by use
+  class: recommended
+  level: job
+  severity: warning
+  tags: [backend]
+  enforce: { by: review }
+  why: Offset pages get slow and skip rows on large or fast-changing tables.
+  do: Use cursor pagination with meta.nextCursor for feeds and large tables, and page and limit with meta.total only for small admin tables.
+  dont: Don't use deep offset pagination on large or fast-growing collections.
