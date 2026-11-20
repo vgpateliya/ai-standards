@@ -10,8 +10,8 @@ npm i -D git+ssh://git@github.com/<org>/zignuts-ai-standards.git
 npx zs init
 ```
 
-`<org>` is set once the repo is on the Zignuts GitHub. Until then, run `npm run build` in a local
-clone of zignuts-ai-standards, then `npm i -D /path/to/zignuts-ai-standards` in your project.
+`<org>` is set once the repo is on the Zignuts GitHub. The package builds itself on install.
+To use a local clone instead, run `npm run build` in it, then `npm i -D /path/to/zignuts-ai-standards`.
 `pnpm add -D` works the same way.
 
 `zs init` detects your stack and writes:
@@ -121,8 +121,8 @@ waivers:
 ```
 
 A waiver needs a reason, an end date and an approver. When it expires, `zs check` reports it.
-SEC-001 to SEC-007 can never be waived. To hide a recommended rule from briefs, set
-`rules: { P-002: { level: off } }`. Never do this for a mandatory rule.
+Security rules SEC-001 to SEC-007 can't be waived or turned off. To hide another rule from
+briefs, set `rules: { P-002: { level: off } }`.
 
 If a rule is wrong for everyone, tell its owner (see the README in this repo) so it gets fixed.
 

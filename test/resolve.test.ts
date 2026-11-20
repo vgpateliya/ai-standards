@@ -62,6 +62,12 @@ describe('resolve', () => {
     const r = resolve(cat, profile(), domain, policy({ rules: { 'SEC-002': { level: 'off' } } }), { paths: ['api/x.ts'] });
     expect(r.rules.map((x) => x.id)).toEqual(['SEC-001']);
   });
+  it('keeps a non-waivable rule even when policy sets it off', () => {
+    const cat = catalogOf([rule('SEC-001', { class: 'mandatory', waivable: false }), rule('SEC-002')]);
+    const r = resolve(cat, profile(), domain,
+      policy({ rules: { 'SEC-001': { level: 'off' }, 'SEC-002': { level: 'off' } } }), { paths: ['api/x.ts'] });
+    expect(r.rules.map((x) => x.id)).toEqual(['SEC-001']);
+  });
   it('sorts by class then id, excludes ai level, filters by kind and paths', () => {
     const cat = catalogOf([
       rule('B-001', { class: 'contextual' }), rule('A-002'), rule('A-001', { class: 'mandatory' }),

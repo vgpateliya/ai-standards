@@ -41,6 +41,12 @@ export function runCheck(root: string, opts: CheckOptions): CheckReport {
     adoption = 'guide';
   }
 
+  for (const [id, o] of Object.entries(policy.rules ?? {})) {
+    if (o?.level === 'off' && catalog.byId.get(id)?.waivable === false) {
+      errors.push(`rule ${id} can't be turned off`);
+    }
+  }
+
   const waived = new Set<string>();
   for (const w of policy.waivers ?? []) {
     const rule = catalog.byId.get(w.rule);

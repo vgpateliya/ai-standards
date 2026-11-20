@@ -69,6 +69,11 @@ describe('runCheck', () => {
     expect(r.findings[0].waived).toBe(false);
     expect(r.exitCode).toBe(1);
   });
+  it('reports an error when policy turns off a non-waivable rule', () => {
+    const p = policy({ rules: { 'SEC-001': { level: 'off' }, 'CODE-002': { level: 'off' } } });
+    const r = runCheck(root(), { ...base, policy: p, exec: () => ({ code: 0, output: '' }) });
+    expect(r.errors).toEqual(["rule SEC-001 can't be turned off"]);
+  });
   it('valid waiver applies, including on its expiry day', () => {
     const p = policy({
       checks: [{ id: 'lint', run: 'x', rules: ['CODE-001'] }],

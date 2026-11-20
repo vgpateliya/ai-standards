@@ -59,7 +59,7 @@ export function resolve(
   if (profile.declared.multiTenant && apps.length > 0) tagSet.add('multi-tenant');
 
   const applies = (r: Rule): boolean => {
-    if (policy.rules?.[r.id]?.level === 'off') return false;
+    if (policy.rules?.[r.id]?.level === 'off' && r.waivable !== false) return false;
     if (r.level === 'ai') return false;
     if (r.tags && r.tags.length > 0 && !r.tags.some((t) => tagSet.has(t))) return false;
     if (r.changes && r.changes.length > 0 && change.kind && !r.changes.includes(change.kind)) return false;
