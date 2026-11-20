@@ -1,0 +1,6 @@
+{
+  "name": "api",
+  "engines": { "node": ">=20" },
+  "dependencies": { "express": "^4.19.0", "@prisma/client": "^5.0.0", "zod": "^3.23.0" },
+  "devDependencies": { "typescript": "^5.4.0" }
+}
