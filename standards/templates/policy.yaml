@@ -1,0 +1,20 @@
+# Reference example of .standards/policy.yaml. Documentation only:
+# `zs init` writes the real policy from defaults detected in your package.json.
+standards: "0.1.0"
+adoption: observe          # observe (report only) | guide (warn) | enforce (block)
+observeUntil: "2026-12-31" # YYYY-MM-DD, when observe mode ends
+checks:                    # commands the check runner executes
+  - id: lint
+    run: npm run lint
+    rules: [CODE-002]      # rule ids this check covers
+rules:                     # per-rule level overrides
+  CODE-002: { level: recommended }  # required | recommended | optional | off
+waivers:                   # time-boxed exceptions
+  - rule: CODE-002
+    reason: Legacy module pending rewrite
+    expires: "2026-12-31"
+    approvedBy: tech-lead
+risk:
+  paths:                   # changes touching these globs are treated as high risk
+    - "**/auth/**"
+    - "**/migrations/**"

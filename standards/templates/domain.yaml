@@ -1,0 +1,21 @@
+# Business domain for this repo. Fill in entities, roles and rules; the brief
+# surfaces confirmed rules to AI agents and the check runner verifies them.
+#
+# Example business rule (uncomment and edit under `rules:` below):
+#
+# rules:
+#   - id: ORD-001                      # unique id, PREFIX-NNN
+#     statement: An order cannot be cancelled after it has shipped.  # the rule in plain words
+#     class: mandatory                 # mandatory | recommended
+#     status: draft                    # draft (unreviewed) | confirmed (a human signed off)
+#     paths:                           # optional globs where the rule applies
+#       - src/orders/**
+#     verified_by:                     # how the rule is checked
+#       - type: test                   # test | policy | review
+#         ref: test/orders/cancel.test.ts  # test file, policy id or review doc
+#         reviewed: false              # true once a human reviewed the verification
+#         owner: jane                  # optional person accountable for it
+entities: []   # e.g. { name: Order, description: A customer purchase }
+roles: []      # e.g. { name: admin, can: [refund, cancel] }
+glossary: {}   # term: definition
+rules: []
