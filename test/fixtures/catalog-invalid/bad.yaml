@@ -1,0 +1,40 @@
+- id: SEC-001
+  title: One
+  class: mandatory
+  level: principle
+  severity: blocking
+  enforce: { by: review }
+  why: Reason.
+  do: Do it.
+- id: SEC-001
+  title: Duplicate
+  class: mandatory
+  level: principle
+  severity: blocking
+  enforce: { by: review }
+  why: Reason.
+  do: Do it.
+- id: sec-1
+  title: Bad id
+  class: mandatory
+  level: principle
+  severity: blocking
+  enforce: { by: review }
+  why: Reason.
+  do: Do it.
+- id: SEC-002
+  title: No why
+  class: mandatory
+  level: principle
+  severity: blocking
+  enforce: { by: review }
+  do: Do it.
+- id: API-001
+  title: Not waivable but recommended
+  class: recommended
+  level: technology
+  severity: warning
+  waivable: false
+  enforce: { by: review }
+  why: Reason.
+  do: Do it.

@@ -1,0 +1,9 @@
+- id: API-001
+  title: Version the API
+  class: recommended
+  level: technology
+  severity: warning
+  changes: [endpoint]
+  enforce: { by: eslint, ref: api-version }
+  why: Clients need stable contracts.
+  do: Put a version in the path.

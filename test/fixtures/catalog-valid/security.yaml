@@ -1,0 +1,9 @@
+- id: SEC-001
+  title: Validate input
+  class: mandatory
+  level: principle
+  severity: blocking
+  waivable: false
+  enforce: { by: review }
+  why: Untrusted input causes injection.
+  do: Validate all input at the boundary.
