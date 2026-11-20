@@ -147,6 +147,24 @@ describe('cli', () => {
     expect(formatError(e)).toBe('Standards catalog is invalid:\na.yaml: bad id\nb.yaml: dup');
   });
 
+  it('init points checks at the app folder when only a subfolder has package.json', async () => {
+    root = mkdtempSync(join(tmpdir(), 'zs-nested-'));
+    mkdirSync(join(root, 'package'));
+    writeFileSync(join(root, 'package', 'package.json'),
+      JSON.stringify({ name: 'web', scripts: { lint: 'eslint .', test: 'vitest run' } }));
+    expect(await run('init')).toBe(0);
+    const policy = readFileSync(join(root, '.standards', 'policy.yaml'), 'utf8');
+    expect(policy).toContain('run: npm --prefix package run lint');
+    expect(policy).toContain('run: npm --prefix package run test');
+  });
+
+  it('brief --diff outside a git repo says to use --paths', async () => {
+    await run('init');
+    out = []; err = [];
+    expect(await run('brief', '--diff')).toBe(1);
+    expect(err.join('\n')).toBe('--diff needs a git repository: use --paths a,b instead.');
+  });
+
   describe('--diff with git', () => {
     const git = (cwd: string, ...args: string[]) =>
       execFileSync('git', args, { cwd, stdio: 'pipe' });

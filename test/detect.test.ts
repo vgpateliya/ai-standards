@@ -28,6 +28,13 @@ describe('detectProfile', () => {
     expect(p.language).toBe('javascript');
   });
 
+  it('tags a frontend that uses the Stripe.js client as payments', () => {
+    const root = mkdtempSync(join(tmpdir(), 'zs-detect-'));
+    writeFileSync(join(root, 'package.json'),
+      JSON.stringify({ dependencies: { react: '^19.0.0', '@stripe/stripe-js': '^4.0.0' } }));
+    expect(detectProfile(root).apps[0].tags).toContain('payments');
+  });
+
   it('python repo returns language python and no apps', () => {
     const p = detectProfile(fx('repo-python'));
     expect(p.apps.length).toBe(0);

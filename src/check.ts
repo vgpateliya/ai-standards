@@ -67,7 +67,7 @@ export function runCheck(root: string, opts: CheckOptions): CheckReport {
     const res = exec(check.run, root);
     if (res.code === 0) continue;
     const message = res.code === 127
-      ? `command not found: ${check.run}` : lastLines(res.output, 20);
+      ? `command not found: ${check.run} (are dependencies installed?)` : lastLines(res.output, 20);
     for (const id of check.rules) {
       add(`${check.id}:${id}`, id, check.id, message, isBlocking(id, check.id));
     }

@@ -37,6 +37,10 @@ describe('classifyChange', () => {
   it('uses default risk paths when policy has none', () => {
     expect(classifyChange({ paths: ['src/auth/x.ts'] }, policy()).path).toBe('large');
   });
+  it('treats a root middleware file (Next.js style) as risky by default', () => {
+    expect(classifyChange({ paths: ['src/middleware.ts'] }, policy()).path).toBe('large');
+    expect(classifyChange({ paths: ['middleware.js'] }, policy()).path).toBe('large');
+  });
   it('classifies by kind and file count', () => {
     expect(classifyChange({ paths: ['a.ts'], kind: 'module' }, policy())).toEqual({ path: 'large', reasons: ['kind module'] });
     expect(classifyChange({ paths: ['a.ts'], kind: 'endpoint' }, policy())).toEqual({ path: 'medium', reasons: ['kind endpoint'] });

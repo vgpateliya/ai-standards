@@ -5,7 +5,7 @@ import type { Domain, Policy, Profile } from './types.js';
 
 export const DEFAULT_RISK_PATHS: string[] = [
   '**/auth/**', '**/middleware/**', '**/migrations/**',
-  '**/prisma/schema.prisma', '**/permissions/**', '**/rbac/**',
+  '**/prisma/schema.prisma', '**/permissions/**', '**/rbac/**', '**/middleware.{ts,js}',
 ];
 
 const SCRIPT_RULES: [script: string, rule: string][] = [

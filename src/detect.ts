@@ -26,6 +26,7 @@ export const DEP_TAGS: Record<string, string[]> = {
   '@mui/material': ['mui'],
   tailwindcss: ['tailwind'],
   stripe: ['payments'],
+  '@stripe/stripe-js': ['payments'],
   bullmq: ['queue', 'redis'],
   ioredis: ['redis'],
   redis: ['redis'],

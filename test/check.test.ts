@@ -43,7 +43,7 @@ describe('runCheck', () => {
   it('missing command becomes a finding, observe exits 0', () => {
     const p = policy({ adoption: 'observe', observeUntil: '2026-07-01' });
     const r = runCheck(root(), { ...base, policy: p, exec: () => ({ code: 127, output: 'sh: nope' }) });
-    expect(r.findings[0].message).toBe('command not found: npm run lint');
+    expect(r.findings[0].message).toBe('command not found: npm run lint (are dependencies installed?)');
     expect(r.exitCode).toBe(0);
     expect(r.errors).toEqual([]);
   });

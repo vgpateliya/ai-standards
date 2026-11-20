@@ -14,7 +14,7 @@ import {
   defaultPolicy, readBaseline, readDomain, readPolicy, readProfile, standardsDir, writeIfMissing,
 } from './repo-files.js';
 import { normalizePaths, resolve } from './resolve.js';
-import type { ChangeKind } from './types.js';
+import type { ChangeKind, Policy } from './types.js';
 import { writeYamlFile } from './yaml-file.js';
 
 export interface IO { out: (s: string) => void; err: (s: string) => void; cwd: string }
@@ -37,7 +37,7 @@ const USAGE = [
   'All commands accept --root <dir> (default: current directory).',
 ].join('\n');
 
-function rootScripts(root: string): Record<string, string> {
+function rootScripts(root: string): { scripts: Record<string, string>; dir: string } {
   const read = (dir: string): Record<string, string> | null => {
     const f = join(dir, 'package.json');
     if (!existsSync(f)) return null;
@@ -46,12 +46,21 @@ function rootScripts(root: string): Record<string, string> {
     } catch { return {}; }
   };
   const top = read(root);
-  if (top) return top;
+  if (top) return { scripts: top, dir: '.' };
   for (const app of detectProfile(root).apps) {
     const s = read(join(root, app.path));
-    if (s) return s;
+    if (s) return { scripts: s, dir: app.path };
   }
-  return {};
+  return { scripts: {}, dir: '.' };
+}
+
+function initPolicy(root: string): Policy {
+  const { scripts, dir } = rootScripts(root);
+  const policy = defaultPolicy(scripts);
+  if (dir === '.') return policy;
+  const prefix = /^[\w./-]+$/.test(dir) ? dir : JSON.stringify(dir);
+  for (const c of policy.checks) c.run = c.run.replace(/^npm run /, `npm --prefix ${prefix} run `);
+  return policy;
 }
 
 export function gitPaths(root: string): string[] {
@@ -65,6 +74,9 @@ export function gitPaths(root: string): string[] {
     if (r.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${r.stderr.trim().split('\n')[0]}`);
     return r.lines;
   };
+  if (git(['rev-parse', '--is-inside-work-tree']).status !== 0) {
+    throw new Error('--diff needs a git repository: use --paths a,b instead.');
+  }
   const head = git(['diff', '--name-only', '--relative', 'HEAD']);
   const tracked = head.status === 0 ? head.lines : must(['diff', '--name-only', '--relative', '--cached']);
   return [...tracked, ...must(['ls-files', '--others', '--exclude-standard'])];
@@ -103,7 +115,7 @@ async function run(argv: string[], io: IO): Promise<number> {
     const profile = detectProfile(root);
     const files: [string, string][] = [
       ['profile.yaml', stringify(profile)],
-      ['policy.yaml', stringify(defaultPolicy(rootScripts(root)))],
+      ['policy.yaml', stringify(initPolicy(root))],
       ['domain.yaml', readFileSync(join(STANDARDS_PKG, 'templates', 'domain.yaml'), 'utf8')],
     ];
     for (const [name, content] of files) {
