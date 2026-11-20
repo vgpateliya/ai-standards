@@ -86,5 +86,5 @@
   tags: [mongoose]
   enforce: { by: review }
   why: Full Mongoose documents are much slower and heavier than plain objects.
-  do: Call .lean() on read-only queries whose results are returned or computed on, not saved.
-  dont: Don't load full documents just to send them in a response.
+  do: Call .lean() on read-only queries whose results are not saved, and pair it with an explicit projection (DB-003) for anything sent in a response.
+  dont: Don't use .lean() without a projection on a response path, because it skips toJSON transforms, virtuals, getters and defaults that may hide sensitive fields.

@@ -69,7 +69,7 @@
   tags: [backend]
   enforce: { by: review }
   why: Unvalidated input causes injection, crashes and corrupt data.
-  do: Validate body, params, query, headers and files with a schema such as zod before any logic runs, and reject unknown fields.
+  do: Validate body, params, query and files with a schema such as zod before any logic runs, and reject unknown body fields with a strict object schema. Validate the header and query keys you use, without rejecting extra ones.
   dont: Don't pass raw request input into services or the database.
 
 - id: SEC-007
@@ -89,7 +89,7 @@
   class: mandatory
   level: job
   severity: blocking
-  tags: [backend]
+  tags: [backend, next, nuxt]
   enforce: { by: test }
   why: Missing headers leave clients open to clickjacking, MIME sniffing and downgrade attacks.
   do: Set HSTS, X-Content-Type-Options, Referrer-Policy and frame protection with a vetted middleware such as helmet.

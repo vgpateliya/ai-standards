@@ -8,7 +8,7 @@
   tags: [frontend, react-native]
   enforce: { by: review }
   why: Copying server data into local or global state goes stale and needs manual refetching.
-  do: Fetch and cache server data with a query library such as TanStack Query, and keep only client state in stores.
+  do: Load server data with the framework's own loaders (Next Server Components, Nuxt useFetch or useAsyncData, route loaders), and use a query library such as TanStack Query for client-side fetching.
   dont: Don't copy API responses into Redux, Zustand or useState to share them.
 
 - id: FE-002

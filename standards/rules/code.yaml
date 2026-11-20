@@ -68,8 +68,8 @@
   severity: warning
   enforce: { by: eslint, ref: n/no-process-env }
   why: Scattered env reads fail late at runtime when a variable is missing or wrong.
-  do: Read and validate every env variable once at startup in a config module, and import values from it.
-  dont: Don't read process.env outside the config module.
+  do: Keep separate server and client config modules; the server one validates all env at startup, and the client one reads only public variables by literal access such as process.env.NEXT_PUBLIC_API_URL or import.meta.env.VITE_API_URL.
+  dont: Don't read env outside these modules, or import the server config into client code.
 
 - id: CODE-007
   title: No console.log
