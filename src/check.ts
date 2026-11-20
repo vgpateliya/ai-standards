@@ -12,9 +12,13 @@ export interface CheckOptions {
 }
 
 const defaultExec = (cmd: string, cwd: string): ExecResult => {
-  const r = spawnSync(cmd, { cwd, shell: true, encoding: 'utf8' });
-  if (r.error) return { code: 127, output: '' };
-  return { code: r.status ?? 1, output: `${r.stdout ?? ''}${r.stderr ?? ''}` };
+  const r = spawnSync(cmd, { cwd, shell: true, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const captured = `${r.stdout ?? ''}${r.stderr ?? ''}`;
+  if (r.error) {
+    if ((r.error as NodeJS.ErrnoException).code === 'ENOENT') return { code: 127, output: '' };
+    return { code: r.status ?? 1, output: `${captured}\n${r.error.message}` };
+  }
+  return { code: r.status ?? 1, output: captured };
 };
 
 const lastLines = (text: string, n: number): string =>

@@ -141,6 +141,17 @@ describe('runCheck', () => {
   });
 });
 
+describe('default exec with large output', () => {
+  it('does not report command not found when output exceeds 1 MB', () => {
+    const run = `node -e "process.stdout.write('x'.repeat(2*1024*1024)); process.exitCode=2"`;
+    const p = policy({ checks: [{ id: 'big', run, rules: ['CODE-001'] }] });
+    const r = runCheck(root(), { ...base, policy: p });
+    expect(r.findings).toHaveLength(1);
+    expect(r.findings[0].message).not.toContain('command not found');
+    expect(r.exitCode).toBe(1);
+  });
+});
+
 describe('writeBaseline', () => {
   it('baseline round-trips through writeBaseline/readBaseline', () => {
     const dir = root();
