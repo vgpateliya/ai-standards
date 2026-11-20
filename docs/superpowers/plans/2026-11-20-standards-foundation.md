@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Build the first usable version of the Zignuts standards system: a rule catalog, repo templates for business rules and policy, and a `zs` CLI (`init`, `profile`, `brief`, `check`, `generate`) for TypeScript/JavaScript repos, piloted on a copy of bd-buddy.
+**Goal:** Build the first usable version of the Zignuts standards system: a rule catalog, repo templates for business rules and policy, and a `zs` CLI (`init`, `profile`, `brief`, `check`, `generate`) for TypeScript/JavaScript repos, piloted on a copy of pilot project 1.
 
 **Architecture:** Standards live as YAML data in `standards/` (principles, AI rules, rule catalog, templates). A small Node CLI detects a repo's profile from its manifests, resolves the rules that apply to a change, renders a short brief, generates the managed block of the repo's `AGENTS.md`, and runs the repo's own checks plus a business-rule traceability check against a ratchet baseline. Everything a repo owns lives in its `.standards/` folder.
 
@@ -23,7 +23,7 @@
 
 ## Review Focus
 
-1. A repo with no `package.json` at its root (Python, or the app in a subfolder like `bdbuddy/package/`) must still detect apps one level down, or return `language: unknown` without crashing (Task 3).
+1. A repo with no `package.json` at its root (Python, or the app in a subfolder like `web/package/`) must still detect apps one level down, or return `language: unknown` without crashing (Task 3).
 2. Running `zs init` a second time must not overwrite an edited `profile.yaml`, `policy.yaml` or `domain.yaml` (Task 8).
 3. Malformed YAML in any `.standards/` file must give one clear error naming the file, exit 1, no stack trace (Task 4).
 4. Touched paths given as `./src/x.ts`, absolute paths, or Windows separators must resolve the same as `src/x.ts` (Task 5).
@@ -319,7 +319,7 @@ CLI commands (via `node:util` `parseArgs`); the standards directory is resolved 
 
 - [ ] **Step 1:** Write `docs/GUIDE.md`, at most ~120 lines, six sections matching the spec's "What developers get": Set up, Add business rules, Work as usual, Read a failure, When a rule doesn't fit, Stay current. Install command for now: `npm i -D git+ssh://<repo-url>` with a note that the URL is set once the repo is on the Zignuts GitHub; local use: `npx --prefix <path-to-zignuts-ai-standards> zs …`.
 - [ ] **Step 2:** Write `README.md`: what the repo is, folder map, how to add a rule (fields, ID prefixes, review by the domain owner), how to run tests.
-- [ ] **Step 3: Pilot dry run.** Copy `~/vimal/bd-buddy/bdbuddy_BE` and `~/vimal/bd-buddy/bdbuddy` to a temp directory with `rsync -a --exclude node_modules --exclude .git --exclude dist --exclude .env`, run `zs init`, `zs brief --paths src/routes/<a real route file>`, `zs check` (observe) in each copy. Never write to the real bd-buddy repos.
+- [ ] **Step 3: Pilot dry run.** Copy the pilot project's backend and frontend repos to a temp directory with `rsync -a --exclude node_modules --exclude .git --exclude dist --exclude .env`, run `zs init`, `zs brief --paths src/routes/<a real route file>`, `zs check` (observe) in each copy. Never write to the real pilot repos.
 - [ ] **Step 4:** Record in `docs/pilot/pilot-1-dry-run.md`: detected profile, brief output, check output, and any detection or rule gaps found. Fix gaps in `DEP_TAGS` or rules that the dry run reveals, with a test for each fix.
 - [ ] **Step 5:** Run the full suite `npm test` and `npm run typecheck` → all pass.
-- [ ] **Step 6:** Commit `docs: add developer guide, README and bd-buddy dry run`.
+- [ ] **Step 6:** Commit `docs: add developer guide, README and pilot dry run`.

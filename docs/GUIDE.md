@@ -6,17 +6,20 @@ You keep working as usual. This page is all you need to use it.
 ## 1. Set up a repo (once, about 15 minutes)
 
 ```sh
-npm i -D git+ssh://git@github.com/<org>/zignuts-ai-standards.git
+npm i -D git+ssh://git@github.com/vimalp-zignuts/zignuts-ai-standards.git
 npx zs init
 ```
 
-`<org>` is set once the repo is on the Zignuts GitHub. The package builds itself on install.
+Run this in the project repo, not in this standards repo. The standards repo is private, so ask
+for access first. The package builds itself on install.
 To use a local clone instead, run `npm install` in it (this also builds it), then
 `npm i -D /path/to/zignuts-ai-standards`.
 
-npm is the supported way to install. With pnpm (`pnpm add -D`), pnpm may block the package's
-build step. If `npx zs --help` fails after install, run `pnpm approve-builds`, approve
-`@zignuts/standards`, and install again.
+npm is the supported way to install. Newer npm versions may warn that `@zignuts/standards` has
+install scripts. If `npx zs --help` fails after install, run
+`npm install-scripts approve @zignuts/standards` and install again.
+With pnpm (`pnpm add -D`), pnpm may block the build step in the same way: run
+`pnpm approve-builds`, approve `@zignuts/standards`, and install again.
 
 `zs init` detects your stack and writes:
 
