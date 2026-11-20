@@ -38,9 +38,15 @@ export function writeInstructions(root: string, catalog: Catalog, profile: Profi
   if (before === null) {
     after = `${block}\n`;
   } else {
+    const count = (m: string): number => before.split(m).length - 1;
     const s = before.indexOf(START);
-    const e = s === -1 ? -1 : before.indexOf(END, s);
-    if (s !== -1 && e !== -1) {
+    const e = before.indexOf(END);
+    const nStart = count(START);
+    const nEnd = count(END);
+    if (nStart + nEnd > 0 && (nStart !== 1 || nEnd !== 1 || e < s)) {
+      throw new Error('AGENTS.md has an unmatched or duplicated zs marker: fix it by hand, then run zs generate');
+    }
+    if (nStart === 1) {
       after = before.slice(0, s) + block + before.slice(e + END.length);
     } else {
       after = `${before}${before === '' || before.endsWith('\n\n') ? '' : before.endsWith('\n') ? '\n' : '\n\n'}${block}\n`;

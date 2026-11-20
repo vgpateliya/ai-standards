@@ -15,7 +15,7 @@ import {
 } from './repo-files.js';
 import { normalizePaths, resolve } from './resolve.js';
 import type { ChangeKind } from './types.js';
-import { YamlFileError, writeYamlFile } from './yaml-file.js';
+import { writeYamlFile } from './yaml-file.js';
 
 export interface IO { out: (s: string) => void; err: (s: string) => void; cwd: string }
 
@@ -54,13 +54,25 @@ function rootScripts(root: string): Record<string, string> {
   return {};
 }
 
-function gitPaths(root: string): string[] {
-  const run = (args: string[]): string[] => {
+export function gitPaths(root: string): string[] {
+  const git = (args: string[]): { status: number; lines: string[]; stderr: string } => {
     const r = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
-    if (r.status !== 0) throw new Error(`git ${args.join(' ')} failed${r.stderr ? `: ${r.stderr.trim().split('\n')[0]}` : ''}`);
-    return r.stdout.split('\n').filter((l) => l.trim() !== '');
+    if (r.error) throw new Error(`git ${args[0]} could not run: ${r.error.message}`);
+    return { status: r.status ?? 1, lines: r.stdout.split('\n').filter((l) => l.trim() !== ''), stderr: r.stderr };
   };
-  return [...run(['diff', '--name-only', 'HEAD']), ...run(['ls-files', '--others', '--exclude-standard'])];
+  const must = (args: string[]): string[] => {
+    const r = git(args);
+    if (r.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${r.stderr.trim().split('\n')[0]}`);
+    return r.lines;
+  };
+  const head = git(['diff', '--name-only', '--relative', 'HEAD']);
+  const tracked = head.status === 0 ? head.lines : must(['diff', '--name-only', '--relative', '--cached']);
+  return [...tracked, ...must(['ls-files', '--others', '--exclude-standard'])];
+}
+
+export function formatError(e: unknown): string {
+  if (e instanceof CatalogError) return ['Standards catalog is invalid:', ...e.problems].join('\n');
+  return e instanceof Error ? e.message : String(e);
 }
 
 async function run(argv: string[], io: IO): Promise<number> {
@@ -174,13 +186,7 @@ export async function main(argv: string[], io?: Partial<IO>): Promise<number> {
   try {
     return await run(argv, full);
   } catch (e) {
-    if (e instanceof CatalogError) {
-      full.err(['Standards catalog is invalid:', ...e.problems].join('\n'));
-    } else if (e instanceof YamlFileError || e instanceof Error) {
-      full.err(e.message);
-    } else {
-      full.err(String(e));
-    }
+    full.err(formatError(e));
     return 1;
   }
 }

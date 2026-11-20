@@ -1,9 +1,11 @@
-import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { main } from '../src/cli.js';
+import { main, formatError, gitPaths } from '../src/cli.js';
+import { CatalogError } from '../src/catalog.js';
 
 const fixture = fileURLToPath(new URL('./fixtures/repo-express-prisma', import.meta.url));
 let root: string;
@@ -79,5 +81,114 @@ describe('cli', () => {
     expect(out.join('\n')).toContain('init');
     expect(await run('nope')).toBe(1);
     expect(err.join('\n')).toContain('Usage');
+  });
+
+  const failingScript = () => {
+    const pkg = join(root, 'package.json');
+    const json = JSON.parse(readFileSync(pkg, 'utf8'));
+    json.scripts = { typecheck: 'exit 2' };
+    writeFileSync(pkg, JSON.stringify(json));
+  };
+  const setEnforce = () => {
+    const f = join(root, '.standards', 'policy.yaml');
+    writeFileSync(f, readFileSync(f, 'utf8').replace('adoption: observe', 'adoption: enforce'));
+  };
+
+  it('init writes AGENTS.md, CLAUDE.md, policy.yaml and domain.yaml', async () => {
+    await run('init');
+    for (const f of ['AGENTS.md', 'CLAUDE.md', '.standards/policy.yaml', '.standards/domain.yaml', '.standards/profile.yaml']) {
+      expect(existsSync(join(root, f)), f).toBe(true);
+    }
+    expect(readFileSync(join(root, 'CLAUDE.md'), 'utf8')).toContain('@AGENTS.md');
+  });
+
+  it('enforce mode exits 1 on a new blocking failure', async () => {
+    failingScript();
+    await run('init');
+    setEnforce();
+    out = [];
+    expect(await run('check')).toBe(1);
+    expect(out.join('\n')).toContain('CODE-001 [blocking]');
+  });
+
+  it('--write-baseline writes the baseline so enforce then exits 0', async () => {
+    failingScript();
+    await run('init');
+    setEnforce();
+    out = [];
+    expect(await run('check', '--write-baseline')).toBe(0);
+    expect(out.join('\n')).toMatch(/Baseline written: [1-9]\d* findings/);
+    expect(existsSync(join(root, '.standards', 'baseline.json'))).toBe(true);
+    out = [];
+    expect(await run('check')).toBe(0);
+    expect(out.join('\n')).toMatch(/Baselined: [1-9]/);
+  });
+
+  it('generate rewrites the managed block through the CLI', async () => {
+    await run('init');
+    const f = join(root, 'AGENTS.md');
+    writeFileSync(f, readFileSync(f, 'utf8').replace(/- AI-001:.*\n/, ''));
+    expect(await run('generate')).toBe(0);
+    expect(readFileSync(f, 'utf8')).toContain('- AI-001:');
+  });
+
+  it('brief rejects an invalid --kind and a missing --paths/--diff', async () => {
+    await run('init');
+    err = [];
+    expect(await run('brief', '--paths', 'a.ts', '--kind', 'bogus')).toBe(1);
+    expect(err.join('\n')).toContain('Invalid --kind');
+    err = [];
+    expect(await run('brief')).toBe(1);
+    expect(err.join('\n')).toContain('--paths');
+  });
+
+  it('formats a catalog error as a header plus one problem per line', () => {
+    const e = new CatalogError(['a.yaml: bad id', 'b.yaml: dup']);
+    expect(formatError(e)).toBe('Standards catalog is invalid:\na.yaml: bad id\nb.yaml: dup');
+  });
+
+  describe('--diff with git', () => {
+    const git = (cwd: string, ...args: string[]) =>
+      execFileSync('git', args, { cwd, stdio: 'pipe' });
+    const repo = () => {
+      const top = mkdtempSync(join(tmpdir(), 'zs-git-'));
+      git(top, 'init', '-q');
+      git(top, 'config', 'user.email', 't@example.com');
+      git(top, 'config', 'user.name', 't');
+      return top;
+    };
+
+    it('uses root-relative paths when --root is a subfolder', async () => {
+      const top = repo();
+      const sub = join(top, 'pkg');
+      mkdirSync(join(sub, 'src'), { recursive: true });
+      writeFileSync(join(sub, 'package.json'), '{"name":"x"}');
+      writeFileSync(join(sub, 'src', 'a.ts'), 'a');
+      git(top, 'add', '.');
+      git(top, 'commit', '-qm', 'init');
+      writeFileSync(join(sub, 'src', 'a.ts'), 'changed');
+      writeFileSync(join(sub, 'src', 'b.ts'), 'new');
+      root = sub;
+      expect(gitPaths(sub).sort()).toEqual(['src/a.ts', 'src/b.ts']);
+      await run('init');
+      out = [];
+      expect(await run('brief', '--diff')).toBe(0);
+      const text = out.join('\n');
+      expect(text).toContain('Brief:');
+    });
+
+    it('works in a repo with no commits', async () => {
+      const top = repo();
+      writeFileSync(join(top, 'package.json'), '{"name":"x"}');
+      writeFileSync(join(top, 'staged.ts'), 's');
+      git(top, 'add', 'staged.ts');
+      writeFileSync(join(top, 'loose.ts'), 'l');
+      root = top;
+      expect(gitPaths(top).sort()).toEqual(['loose.ts', 'package.json', 'staged.ts']);
+      await run('init');
+      out = []; err = [];
+      expect(await run('brief', '--diff')).toBe(0);
+      expect(err.join('\n')).not.toContain('failed');
+    });
   });
 });

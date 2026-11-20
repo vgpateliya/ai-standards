@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import type { Catalog, Rule } from '../src/types.js';
 import { loadCatalog } from '../src/catalog.js';
 import { writeInstructions } from '../src/generate.js';
 import type { Profile } from '../src/types.js';
@@ -55,5 +56,56 @@ describe('writeInstructions', () => {
     const fresh = tmp();
     writeInstructions(fresh, catalog, profile);
     expect(readFileSync(join(fresh, 'CLAUDE.md'), 'utf8')).toContain('@AGENTS.md');
+  });
+
+  it('refuses malformed marker layouts and changes nothing', () => {
+    const S = '<!-- zs:start -->';
+    const E = '<!-- zs:end -->';
+    const cases: Record<string, string> = {
+      'lone start': `A\n${S}\nB\n`,
+      'lone end': `A\n${E}\nB\n`,
+      'end before start': `A\n${E}\nB\n${S}\nC\n`,
+      'duplicated block': `${S}\nx\n${E}\nmid\n${S}\ny\n${E}\n`,
+    };
+    for (const [name, text] of Object.entries(cases)) {
+      const root = tmp();
+      writeFileSync(join(root, 'AGENTS.md'), text);
+      expect(() => writeInstructions(root, catalog, profile), name).toThrow(/unmatched or duplicated zs marker/);
+      expect(readFileSync(join(root, 'AGENTS.md'), 'utf8'), name).toBe(text);
+    }
+  });
+
+  it('appends @AGENTS.md when CLAUDE.md has no trailing newline', () => {
+    const root = tmp();
+    writeFileSync(join(root, 'CLAUDE.md'), '# Notes');
+    writeInstructions(root, catalog, profile);
+    expect(readFileSync(join(root, 'CLAUDE.md'), 'utf8')).toBe('# Notes\n@AGENTS.md\n');
+  });
+
+  it('filters mandatory rules by tag, caps at 25, and excludes ai rules', () => {
+    const mk = (id: string, extra: Partial<Rule>): Rule => ({
+      id, title: `T ${id}`, class: 'mandatory', level: 'technology', severity: 'blocking',
+      waivable: true, enforce: { by: 'review' }, why: 'w', do: 'd', source: 'x', ...extra,
+    });
+    const rules: Rule[] = [
+      mk('AI-001', { level: 'ai' }),
+      mk('ZZ-001', { tags: ['python'] }),
+      mk('ZZ-002', { tags: ['node'] }),
+      mk('ZZ-003', {}),
+      mk('ZZ-004', { class: 'recommended' }),
+      ...Array.from({ length: 30 }, (_, i) => mk(`MM-${String(i + 1).padStart(3, '0')}`, {})),
+    ];
+    const cat: Catalog = { rules, byId: new Map(rules.map((r) => [r.id, r])) };
+    const root = tmp();
+    writeInstructions(root, cat, profile);
+    const text = readFileSync(join(root, 'AGENTS.md'), 'utf8');
+    const [aiPart, mandPart] = text.split('Mandatory rules for this repo:');
+    expect(aiPart).toContain('- AI-001: T AI-001');
+    expect(mandPart).not.toContain('AI-001');
+    expect(mandPart).not.toContain('ZZ-001');
+    expect(mandPart).not.toContain('ZZ-004');
+    expect(mandPart.match(/^- [A-Z]+-\d{3}:/gm)).toHaveLength(25);
+    expect(mandPart).toContain('- MM-001:');
+    expect(mandPart).not.toContain('MM-030');
   });
 });
