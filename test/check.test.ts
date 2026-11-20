@@ -1,0 +1,152 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { runCheck, writeBaseline } from '../src/check.js';
+import { readBaseline } from '../src/repo-files.js';
+import type { Catalog, Domain, Policy, Rule } from '../src/types.js';
+
+const mk = (id: string, over: Partial<Rule> = {}): Rule => ({
+  id, title: id, class: 'mandatory', level: 'job', severity: 'blocking', waivable: true,
+  enforce: { by: 'command' }, why: 'w', do: 'd', source: 's', ...over,
+});
+const rules = [
+  mk('CODE-001'), mk('CODE-002', { severity: 'warning', class: 'recommended' }),
+  mk('SEC-001', { waivable: false }),
+];
+const catalog: Catalog = { rules, byId: new Map(rules.map((r) => [r.id, r])) };
+const domain: Domain = { entities: [], roles: [], rules: [] };
+const NOW = new Date('2026-06-15T10:00:00Z');
+const policy = (over: Partial<Policy> = {}): Policy => ({
+  standards: '0.1.0', adoption: 'enforce',
+  checks: [{ id: 'lint', run: 'npm run lint', rules: ['CODE-001', 'CODE-002'] }], ...over,
+});
+const root = (): string => mkdtempSync(join(tmpdir(), 'zs-check-'));
+const fail = (output = 'boom') => () => ({ code: 1, output });
+const base = { catalog, domain, baseline: new Set<string>(), now: NOW };
+
+describe('runCheck', () => {
+  it('failing check maps to its rules', () => {
+    const output = Array.from({ length: 30 }, (_, i) => `line ${i + 1}`).join('\n') + '\n\n';
+    const r = runCheck(root(), { ...base, policy: policy(), exec: fail(output) });
+    expect(r.findings.map((f) => f.key)).toEqual(['lint:CODE-001', 'lint:CODE-002']);
+    expect(r.findings[0]).toMatchObject({ ruleId: 'CODE-001', source: 'lint', blocking: true });
+    expect(r.findings[1].blocking).toBe(false);
+    expect(r.findings[0].message.split('\n')).toHaveLength(20);
+    expect(r.findings[0].message.endsWith('line 30')).toBe(true);
+    expect(r.exitCode).toBe(1);
+  });
+  it('passing check yields no findings', () => {
+    const r = runCheck(root(), { ...base, policy: policy(), exec: () => ({ code: 0, output: '' }) });
+    expect(r).toEqual({ findings: [], errors: [], exitCode: 0 });
+  });
+  it('missing command becomes a finding, observe exits 0', () => {
+    const p = policy({ adoption: 'observe', observeUntil: '2026-07-01' });
+    const r = runCheck(root(), { ...base, policy: p, exec: () => ({ code: 127, output: 'sh: nope' }) });
+    expect(r.findings[0].message).toBe('command not found: npm run lint');
+    expect(r.exitCode).toBe(0);
+    expect(r.errors).toEqual([]);
+  });
+  it('enforce exits 1 on a new blocking finding and 0 when baselined', () => {
+    const p = policy({ checks: [{ id: 'lint', run: 'x', rules: ['CODE-001'] }] });
+    expect(runCheck(root(), { ...base, policy: p, exec: fail() }).exitCode).toBe(1);
+    const r = runCheck(root(), { ...base, policy: p, exec: fail(), baseline: new Set(['lint:CODE-001']) });
+    expect(r.findings[0].baselined).toBe(true);
+    expect(r.exitCode).toBe(0);
+  });
+  it('guide exits 0 even with blocking findings', () => {
+    const r = runCheck(root(), { ...base, policy: policy({ adoption: 'guide' }), exec: fail() });
+    expect(r.findings.length).toBeGreaterThan(0);
+    expect(r.exitCode).toBe(0);
+  });
+  it('waiver on SEC-001 is rejected', () => {
+    const p = policy({
+      checks: [{ id: 'sec', run: 'x', rules: ['SEC-001'] }],
+      waivers: [{ rule: 'SEC-001', reason: 'r', expires: '2027-01-01', approvedBy: 'a' }],
+    });
+    const r = runCheck(root(), { ...base, policy: p, exec: fail() });
+    expect(r.errors).toEqual(['waiver not allowed for SEC-001']);
+    expect(r.findings[0].waived).toBe(false);
+    expect(r.exitCode).toBe(1);
+  });
+  it('valid waiver applies, including on its expiry day', () => {
+    const p = policy({
+      checks: [{ id: 'lint', run: 'x', rules: ['CODE-001'] }],
+      waivers: [{ rule: 'CODE-001', reason: 'r', expires: '2026-06-15', approvedBy: 'a' }],
+    });
+    const r = runCheck(root(), { ...base, policy: p, exec: fail() });
+    expect(r.findings[0].waived).toBe(true);
+    expect(r.exitCode).toBe(0);
+  });
+  it('expired waiver is reported once and not applied', () => {
+    const p = policy({
+      checks: [{ id: 'lint', run: 'x', rules: ['CODE-001'] }],
+      waivers: [{ rule: 'CODE-001', reason: 'r', expires: '2026-06-14', approvedBy: 'a' }],
+    });
+    const r = runCheck(root(), { ...base, policy: p, exec: fail() });
+    expect(r.errors).toEqual(['waiver expired for CODE-001']);
+    expect(r.findings[0].waived).toBe(false);
+    expect(r.exitCode).toBe(1);
+  });
+  it('unknown rule id adds an error and is not blocking', () => {
+    const p = policy({ checks: [{ id: 'x', run: 'x', rules: ['NOPE-001'] }] });
+    const r = runCheck(root(), { ...base, policy: p, exec: fail() });
+    expect(r.errors).toEqual(['unknown rule NOPE-001 in check x']);
+    expect(r.findings[0].blocking).toBe(false);
+    expect(r.exitCode).toBe(0);
+  });
+  it('domain rule ids are known; mandatory ones block', () => {
+    const d: Domain = { ...domain, rules: [
+      { id: 'BIZ-001', statement: 's', class: 'mandatory', status: 'draft' },
+      { id: 'BIZ-002', statement: 's', class: 'recommended', status: 'draft' }] };
+    const p = policy({ checks: [{ id: 't', run: 'x', rules: ['BIZ-001', 'BIZ-002'] }] });
+    const r = runCheck(root(), { ...base, domain: d, policy: p, exec: fail() });
+    expect(r.errors).toEqual([]);
+    expect(r.findings.map((f) => f.blocking)).toEqual([true, false]);
+  });
+  it('domain id colliding with a catalog rule is an error', () => {
+    const d: Domain = { ...domain, rules: [
+      { id: 'CODE-001', statement: 's', class: 'mandatory', status: 'draft' }] };
+    const r = runCheck(root(), { ...base, domain: d, policy: policy({ checks: [] }) });
+    expect(r.errors).toEqual(['business rule CODE-001 collides with a catalog rule']);
+  });
+  it('observe period ended is reported and treated as guide', () => {
+    const p = policy({ adoption: 'observe', observeUntil: '2026-06-14' });
+    const r = runCheck(root(), { ...base, policy: p, exec: fail() });
+    expect(r.errors).toEqual(['observe period ended on 2026-06-14']);
+    expect(r.exitCode).toBe(0);
+  });
+  it('adds traceability findings', () => {
+    const d: Domain = { ...domain, rules: [
+      { id: 'BIZ-001', statement: 's', class: 'mandatory', status: 'confirmed' }] };
+    const r = runCheck(root(), { ...base, domain: d, policy: policy({ checks: [] }) });
+    expect(r.findings).toEqual([{
+      key: 'traceability:BIZ-001', ruleId: 'BIZ-001', source: 'traceability',
+      message: 'BIZ-001: no-verification', blocking: true, baselined: false, waived: false }]);
+    expect(r.exitCode).toBe(1);
+  });
+  it('traceability exceptions become errors and the run continues', () => {
+    const dir = root();
+    const d: Domain = { ...domain, rules: [{ id: 'BIZ-001', statement: 's', class: 'mandatory',
+      status: 'confirmed', verified_by: [{ type: 'test', ref: '.', reviewed: true }] }] };
+    const r = runCheck(dir, { ...base, domain: d, policy: policy(), exec: fail() });
+    expect(r.errors.some((e) => e.startsWith('traceability failed: '))).toBe(true);
+    expect(r.findings.length).toBe(2);
+  });
+  it('default exec runs shell commands', () => {
+    const p = policy({ checks: [
+      { id: 'ok', run: 'true', rules: ['CODE-001'] }, { id: 'bad', run: 'exit 3', rules: ['CODE-002'] }] });
+    const r = runCheck(root(), { ...base, policy: p });
+    expect(r.findings.map((f) => f.key)).toEqual(['bad:CODE-002']);
+  });
+});
+
+describe('writeBaseline', () => {
+  it('baseline round-trips through writeBaseline/readBaseline', () => {
+    const dir = root();
+    const p = policy();
+    const rep = runCheck(dir, { ...base, policy: p, exec: fail() });
+    writeBaseline(dir, rep);
+    expect([...readBaseline(dir)]).toEqual(['lint:CODE-001', 'lint:CODE-002']);
+  });
+});

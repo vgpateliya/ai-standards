@@ -1,0 +1,91 @@
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { standardsDir } from './repo-files.js';
+import { checkTraceability } from './traceability.js';
+import type { Catalog, CheckReport, Domain, Finding, Policy } from './types.js';
+
+export interface ExecResult { code: number; output: string }
+export interface CheckOptions {
+  catalog: Catalog; policy: Policy; domain: Domain; baseline: Set<string>; now: Date;
+  exec?: (cmd: string, cwd: string) => ExecResult;
+}
+
+const defaultExec = (cmd: string, cwd: string): ExecResult => {
+  const r = spawnSync(cmd, { cwd, shell: true, encoding: 'utf8' });
+  if (r.error) return { code: 127, output: '' };
+  return { code: r.status ?? 1, output: `${r.stdout ?? ''}${r.stderr ?? ''}` };
+};
+
+const lastLines = (text: string, n: number): string =>
+  text.split('\n').filter((l) => l.trim() !== '').slice(-n).join('\n');
+
+export function runCheck(root: string, opts: CheckOptions): CheckReport {
+  const { catalog, policy, domain, baseline, now } = opts;
+  const exec = opts.exec ?? defaultExec;
+  const today = now.toISOString().slice(0, 10);
+  const errors: string[] = [];
+  const domainById = new Map(domain.rules.map((r) => [r.id, r]));
+
+  for (const r of domain.rules) {
+    if (catalog.byId.has(r.id)) errors.push(`business rule ${r.id} collides with a catalog rule`);
+  }
+
+  let adoption = policy.adoption;
+  if (adoption === 'observe' && policy.observeUntil && policy.observeUntil < today) {
+    errors.push(`observe period ended on ${policy.observeUntil}`);
+    adoption = 'guide';
+  }
+
+  const waived = new Set<string>();
+  for (const w of policy.waivers ?? []) {
+    const rule = catalog.byId.get(w.rule);
+    if (rule && !rule.waivable) errors.push(`waiver not allowed for ${w.rule}`);
+    else if (w.expires < today) errors.push(`waiver expired for ${w.rule}`);
+    else waived.add(w.rule);
+  }
+
+  const findings: Finding[] = [];
+  const add = (key: string, ruleId: string, source: string, message: string, blocking: boolean): void => {
+    findings.push({ key, ruleId, source, message, blocking,
+      baselined: baseline.has(key), waived: waived.has(ruleId) });
+  };
+  const isBlocking = (id: string, checkId: string): boolean => {
+    const c = catalog.byId.get(id);
+    if (c) return c.severity === 'blocking';
+    const d = domainById.get(id);
+    if (d) return d.class === 'mandatory';
+    errors.push(`unknown rule ${id} in check ${checkId}`);
+    return false;
+  };
+
+  for (const check of policy.checks) {
+    const res = exec(check.run, root);
+    if (res.code === 0) continue;
+    const message = res.code === 127
+      ? `command not found: ${check.run}` : lastLines(res.output, 20);
+    for (const id of check.rules) {
+      add(`${check.id}:${id}`, id, check.id, message, isBlocking(id, check.id));
+    }
+  }
+
+  try {
+    for (const gap of checkTraceability(root, domain)) {
+      add(`traceability:${gap.ruleId}`, gap.ruleId, 'traceability',
+        `${gap.ruleId}: ${gap.problem}`, isBlocking(gap.ruleId, 'traceability'));
+    }
+  } catch (e) {
+    errors.push(`traceability failed: ${(e as Error).message}`);
+  }
+
+  const fails = adoption === 'enforce'
+    && findings.some((f) => f.blocking && !f.baselined && !f.waived);
+  return { findings, errors, exitCode: fails ? 1 : 0 };
+}
+
+export function writeBaseline(root: string, report: CheckReport): void {
+  const keys = [...new Set(report.findings.map((f) => f.key))].sort();
+  mkdirSync(standardsDir(root), { recursive: true });
+  writeFileSync(join(standardsDir(root), 'baseline.json'),
+    `${JSON.stringify({ findings: keys }, null, 2)}\n`, 'utf8');
+}
