@@ -1,0 +1,190 @@
+#!/usr/bin/env node
+import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { join, resolve as resolvePath } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
+import { stringify } from 'yaml';
+import { renderBrief } from './brief.js';
+import { CatalogError, loadCatalog } from './catalog.js';
+import { runCheck, writeBaseline } from './check.js';
+import { detectProfile } from './detect.js';
+import { writeInstructions } from './generate.js';
+import {
+  defaultPolicy, readBaseline, readDomain, readPolicy, readProfile, standardsDir, writeIfMissing,
+} from './repo-files.js';
+import { normalizePaths, resolve } from './resolve.js';
+import type { ChangeKind } from './types.js';
+import { YamlFileError, writeYamlFile } from './yaml-file.js';
+
+export interface IO { out: (s: string) => void; err: (s: string) => void; cwd: string }
+
+const KINDS: ChangeKind[] = ['endpoint', 'module', 'component', 'page', 'query', 'migration',
+  'integration', 'bugfix', 'refactor', 'config', 'copy'];
+const NO_STANDARDS = 'No .standards folder: run `zs init` first.';
+const STANDARDS_PKG = fileURLToPath(new URL('../standards/', import.meta.url));
+
+const USAGE = [
+  'Usage: zs <command> [options]',
+  '',
+  'Commands:',
+  '  init [--root <dir>]                          Detect the repo and write .standards files',
+  '  profile [--confirm]                          Show or confirm the detected profile',
+  '  brief (--paths a,b | --diff) [--kind <kind>] Print the rules for a change',
+  '  check [--write-baseline]                     Run checks and report findings',
+  '  generate                                     Rewrite the managed block in AGENTS.md',
+  '',
+  'All commands accept --root <dir> (default: current directory).',
+].join('\n');
+
+function rootScripts(root: string): Record<string, string> {
+  const read = (dir: string): Record<string, string> | null => {
+    const f = join(dir, 'package.json');
+    if (!existsSync(f)) return null;
+    try {
+      return (JSON.parse(readFileSync(f, 'utf8')) as { scripts?: Record<string, string> }).scripts ?? {};
+    } catch { return {}; }
+  };
+  const top = read(root);
+  if (top) return top;
+  for (const app of detectProfile(root).apps) {
+    const s = read(join(root, app.path));
+    if (s) return s;
+  }
+  return {};
+}
+
+function gitPaths(root: string): string[] {
+  const run = (args: string[]): string[] => {
+    const r = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+    if (r.status !== 0) throw new Error(`git ${args.join(' ')} failed${r.stderr ? `: ${r.stderr.trim().split('\n')[0]}` : ''}`);
+    return r.stdout.split('\n').filter((l) => l.trim() !== '');
+  };
+  return [...run(['diff', '--name-only', 'HEAD']), ...run(['ls-files', '--others', '--exclude-standard'])];
+}
+
+async function run(argv: string[], io: IO): Promise<number> {
+  const [command, ...rest] = argv;
+  if (!command || command === '--help' || command === '-h' || command === 'help') {
+    io.out(USAGE);
+    return 0;
+  }
+  if (!['init', 'profile', 'brief', 'check', 'generate'].includes(command)) {
+    io.err(`Unknown command: ${command}\n${USAGE}`);
+    return 1;
+  }
+  const { values } = parseArgs({
+    args: rest,
+    options: {
+      root: { type: 'string' }, confirm: { type: 'boolean' }, paths: { type: 'string' },
+      diff: { type: 'boolean' }, kind: { type: 'string' }, 'write-baseline': { type: 'boolean' },
+      help: { type: 'boolean' },
+    },
+    allowPositionals: false,
+  });
+  if (values.help) { io.out(USAGE); return 0; }
+  const root = resolvePath(io.cwd, values.root ?? '.');
+  const catalog = (): ReturnType<typeof loadCatalog> => loadCatalog(STANDARDS_PKG);
+
+  if (command === 'init') {
+    const sd = standardsDir(root);
+    const profile = detectProfile(root);
+    const files: [string, string][] = [
+      ['profile.yaml', stringify(profile)],
+      ['policy.yaml', stringify(defaultPolicy(rootScripts(root)))],
+      ['domain.yaml', readFileSync(join(STANDARDS_PKG, 'templates', 'domain.yaml'), 'utf8')],
+    ];
+    for (const [name, content] of files) {
+      io.out(`${writeIfMissing(join(sd, name), content) ? 'created' : 'kept'} .standards/${name}`);
+    }
+    const { changed } = writeInstructions(root, catalog(), readProfile(root));
+    io.out(`${changed ? 'updated' : 'kept'} AGENTS.md`);
+    io.out('Next: review .standards/profile.yaml, then run `zs profile --confirm`.');
+    return 0;
+  }
+
+  if (!existsSync(standardsDir(root))) { io.err(NO_STANDARDS); return 1; }
+
+  if (command === 'profile') {
+    const profile = readProfile(root);
+    if (values.confirm) {
+      writeYamlFile(join(standardsDir(root), 'profile.yaml'), { ...profile, confirmed: true });
+      io.out('Profile confirmed.');
+    } else {
+      io.out(stringify(profile).trimEnd());
+    }
+    return 0;
+  }
+
+  if (command === 'generate') {
+    const { changed } = writeInstructions(root, catalog(), readProfile(root));
+    io.out(changed ? 'AGENTS.md updated.' : 'AGENTS.md already up to date.');
+    return 0;
+  }
+
+  if (command === 'brief') {
+    if (!values.paths && !values.diff) {
+      io.err(`brief needs --paths a,b or --diff.\n${USAGE}`);
+      return 1;
+    }
+    if (values.kind && !KINDS.includes(values.kind as ChangeKind)) {
+      io.err(`Invalid --kind "${values.kind}". Use one of: ${KINDS.join(', ')}.`);
+      return 1;
+    }
+    const raw = values.paths ? values.paths.split(',').map((p) => p.trim()).filter(Boolean) : gitPaths(root);
+    const paths = normalizePaths(root, raw);
+    const profile = readProfile(root);
+    if (!profile.confirmed) {
+      io.err('Profile not confirmed: review .standards/profile.yaml, then run `zs profile --confirm`.');
+    }
+    const res = resolve(catalog(), profile, readDomain(root), readPolicy(root),
+      { paths, kind: values.kind as ChangeKind | undefined });
+    io.out(renderBrief(res, profile));
+    return 0;
+  }
+
+  // check
+  const cat = catalog();
+  const policy = readPolicy(root);
+  const domain = readDomain(root);
+  const baseline = readBaseline(root);
+  const report = runCheck(root, { catalog: cat, policy, domain, baseline, now: new Date() });
+  if (values['write-baseline']) {
+    writeBaseline(root, report);
+    io.out(`Baseline written: ${new Set(report.findings.map((f) => f.key)).size} findings`);
+    return 0;
+  }
+  const fresh = report.findings.filter((f) => !f.baselined && !f.waived);
+  io.out('New:');
+  for (const f of fresh) {
+    io.out(`- ${f.ruleId} [${f.blocking ? 'blocking' : 'warning'}] ${f.source}: ${f.message.split('\n')[0]}`);
+  }
+  io.out(`Baselined: ${report.findings.filter((f) => f.baselined).length}`);
+  io.out(`Waived: ${report.findings.filter((f) => f.waived).length}`);
+  for (const e of report.errors) io.out(`Error: ${e}`);
+  return report.exitCode;
+}
+
+export async function main(argv: string[], io?: Partial<IO>): Promise<number> {
+  const full: IO = {
+    out: io?.out ?? ((s) => process.stdout.write(`${s}\n`)),
+    err: io?.err ?? ((s) => process.stderr.write(`${s}\n`)),
+    cwd: io?.cwd ?? process.cwd(),
+  };
+  try {
+    return await run(argv, full);
+  } catch (e) {
+    if (e instanceof CatalogError) {
+      full.err(['Standards catalog is invalid:', ...e.problems].join('\n'));
+    } else if (e instanceof YamlFileError || e instanceof Error) {
+      full.err(e.message);
+    } else {
+      full.err(String(e));
+    }
+    return 1;
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
+  main(process.argv.slice(2)).then((code) => { process.exitCode = code; });
+}
