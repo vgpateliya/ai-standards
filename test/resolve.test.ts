@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { fileURLToPath } from 'node:url';
-import { normalizePaths, classifyChange, resolve } from '../src/resolve.js';
+import { normalizePaths, classifyChange, resolve, tagsInPlay } from '../src/resolve.js';
 import { loadCatalog } from '../src/catalog.js';
 import type { Catalog, Domain, Policy, Profile, Rule } from '../src/types.js';
 
@@ -68,6 +68,10 @@ describe('resolve', () => {
       policy({ rules: { 'SEC-001': { level: 'off' }, 'SEC-002': { level: 'off' } } }), { paths: ['api/x.ts'] });
     expect(r.rules.map((x) => x.id)).toEqual(['SEC-001']);
   });
+  it('excludes principle-level rules from the resolution', () => {
+    const cat = catalogOf([rule('P-001', { level: 'principle' }), rule('A-001')]);
+    expect(resolve(cat, profile(), domain, policy(), { paths: ['api/x.ts'] }).rules.map((x) => x.id)).toEqual(['A-001']);
+  });
   it('sorts by class then id, excludes ai level, filters by kind and paths', () => {
     const cat = catalogOf([
       rule('B-001', { class: 'contextual' }), rule('A-002'), rule('A-001', { class: 'mandatory' }),
@@ -107,5 +111,15 @@ describe('resolve', () => {
     const ids = resolve(cat, p, domain, policy(), { paths: ['src/routes/x.ts'] }).rules.map((x) => x.id);
     expect(ids).toContain('SEC-001');
     expect(ids.some((i) => i.startsWith('FE-'))).toBe(false);
+  });
+});
+
+describe('tagsInPlay', () => {
+  it('adds public-seo only with a frontend app and multi-tenant for any app', () => {
+    const p = profile({ declared: { publicSeo: true, multiTenant: true } });
+    expect(tagsInPlay(p)).toEqual(['backend', 'express', 'frontend', 'multi-tenant', 'public-seo', 'react']);
+    expect(tagsInPlay(p, [p.apps[0]])).toEqual(['backend', 'express', 'multi-tenant']);
+    expect(tagsInPlay(profile())).toEqual(['backend', 'express', 'frontend', 'react']);
+    expect(tagsInPlay(p, [])).toEqual([]);
   });
 });

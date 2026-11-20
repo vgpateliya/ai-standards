@@ -30,7 +30,7 @@
   tags: [backend]
   enforce: { by: test }
   why: Correct status codes drive client retries, redirects to login and caching.
-  do: Map errors in one handler to 400 invalid input, 401 not signed in, 403 not allowed, 404 not found, 409 conflict and 500 unexpected.
+  do: Map errors in one handler to 400 invalid input, 401 not signed in, 403 not allowed, 404 not found, 409 conflict, 429 rate limited and 500 unexpected.
   dont: Don't return 200 with an error body, or 500 for invalid input.
 
 - id: API-004

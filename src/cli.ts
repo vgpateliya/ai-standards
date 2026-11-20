@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
-import { join, resolve as resolvePath } from 'node:path';
+import { join, relative, resolve as resolvePath } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { stringify } from 'yaml';
@@ -14,7 +14,7 @@ import {
   defaultPolicy, readBaseline, readDomain, readPolicy, readProfile, standardsDir, writeIfMissing,
 } from './repo-files.js';
 import { normalizePaths, resolve } from './resolve.js';
-import type { ChangeKind, Policy } from './types.js';
+import type { Catalog, ChangeKind, Domain, Policy, Rule } from './types.js';
 import { writeYamlFile } from './yaml-file.js';
 
 export interface IO { out: (s: string) => void; err: (s: string) => void; cwd: string }
@@ -23,6 +23,8 @@ const KINDS: ChangeKind[] = ['endpoint', 'module', 'component', 'page', 'query',
   'integration', 'bugfix', 'refactor', 'config', 'copy'];
 const NO_STANDARDS = 'No .standards folder: run `zs init` first.';
 const STANDARDS_PKG = fileURLToPath(new URL('../standards/', import.meta.url));
+const PKG_ROOT = fileURLToPath(new URL('../', import.meta.url));
+const COMMANDS = ['init', 'profile', 'brief', 'check', 'generate', 'explain'];
 
 const USAGE = [
   'Usage: zs <command> [options]',
@@ -33,6 +35,7 @@ const USAGE = [
   '  brief (--paths a,b | --diff) [--kind <kind>] Print the rules for a change',
   '  check [--write-baseline]                     Run checks and report findings',
   '  generate                                     Rewrite the managed block in AGENTS.md',
+  '  explain <ID>                                 Show a rule in full: why, what to do, how it is checked',
   '',
   'All commands accept --root <dir> (default: current directory).',
 ].join('\n');
@@ -87,24 +90,60 @@ export function formatError(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
+function explainRule(r: Rule): string[] {
+  const lines = [
+    `${r.id}: ${r.title}`,
+    `Class: ${r.class}`,
+    `Level: ${r.level}`,
+    `Severity: ${r.severity}`,
+    `Waivable: ${r.waivable === false ? 'no' : 'yes'}`,
+    `Tags: ${r.tags?.length ? r.tags.join(', ') : 'none (every repo)'}`,
+    `Why: ${r.why}`,
+    `Do: ${r.do}`,
+  ];
+  if (r.dont) lines.push(`Don't: ${r.dont}`);
+  if (r.fix) lines.push(`Fix: ${r.fix}`);
+  lines.push(`Enforce: ${r.enforce.by}${r.enforce.ref ? ` (${r.enforce.ref})` : ''}`);
+  lines.push(`Source: ${relative(PKG_ROOT, r.source).split('\\').join('/')}`);
+  return lines;
+}
+
+function explain(id: string, catalog: Catalog, domain: () => Domain | null): string[] | null {
+  const rule = catalog.byId.get(id);
+  if (rule) return explainRule(rule);
+  const biz = domain()?.rules.find((r) => r.id === id);
+  if (!biz) return null;
+  const proof = biz.verified_by ?? [];
+  return [
+    `${biz.id}: ${biz.statement}`,
+    `Class: ${biz.class}`,
+    `Status: ${biz.status}`,
+    `Paths: ${biz.paths?.length ? biz.paths.join(', ') : 'none (large changes only)'}`,
+    ...(proof.length > 0
+      ? ['Verified by:', ...proof.map((v) => `- ${v.type} ${v.ref} (${v.reviewed ? 'reviewed' : 'not reviewed'})`)]
+      : ['Verified by: none']),
+    'Source: .standards/domain.yaml',
+  ];
+}
+
 async function run(argv: string[], io: IO): Promise<number> {
   const [command, ...rest] = argv;
   if (!command || command === '--help' || command === '-h' || command === 'help') {
     io.out(USAGE);
     return 0;
   }
-  if (!['init', 'profile', 'brief', 'check', 'generate'].includes(command)) {
+  if (!COMMANDS.includes(command)) {
     io.err(`Unknown command: ${command}\n${USAGE}`);
     return 1;
   }
-  const { values } = parseArgs({
+  const { values, positionals } = parseArgs({
     args: rest,
     options: {
       root: { type: 'string' }, confirm: { type: 'boolean' }, paths: { type: 'string' },
       diff: { type: 'boolean' }, kind: { type: 'string' }, 'write-baseline': { type: 'boolean' },
       help: { type: 'boolean' },
     },
-    allowPositionals: false,
+    allowPositionals: command === 'explain',
   });
   if (values.help) { io.out(USAGE); return 0; }
   const root = resolvePath(io.cwd, values.root ?? '.');
@@ -124,6 +163,15 @@ async function run(argv: string[], io: IO): Promise<number> {
     const { changed } = writeInstructions(root, catalog(), readProfile(root));
     io.out(`${changed ? 'updated' : 'kept'} AGENTS.md`);
     io.out('Next: review .standards/profile.yaml, then run `zs profile --confirm`.');
+    return 0;
+  }
+
+  if (command === 'explain') {
+    const id = positionals[0]?.trim().toUpperCase();
+    if (!id) { io.err(`explain needs a rule ID, for example \`zs explain SEC-001\`.\n${USAGE}`); return 1; }
+    const lines = explain(id, catalog(), () => (existsSync(standardsDir(root)) ? readDomain(root) : null));
+    if (!lines) { io.err(`Unknown rule: ${id}`); return 1; }
+    io.out(lines.join('\n'));
     return 0;
   }
 
@@ -163,7 +211,7 @@ async function run(argv: string[], io: IO): Promise<number> {
     }
     const res = resolve(catalog(), profile, readDomain(root), readPolicy(root),
       { paths, kind: values.kind as ChangeKind | undefined });
-    io.out(renderBrief(res, profile));
+    io.out(renderBrief(res));
     return 0;
   }
 
@@ -179,9 +227,14 @@ async function run(argv: string[], io: IO): Promise<number> {
     return 0;
   }
   const fresh = report.findings.filter((f) => !f.baselined && !f.waived);
+  const runs = new Map(policy.checks.map((c) => [c.id, c.run]));
   io.out('New:');
   for (const f of fresh) {
-    io.out(`- ${f.ruleId} [${f.blocking ? 'blocking' : 'warning'}] ${f.source}: ${f.message.split('\n')[0]}`);
+    const severity = cat.byId.get(f.ruleId)?.severity ?? (f.blocking ? 'blocking' : 'warning');
+    io.out(`- ${f.ruleId} [${severity}] ${f.source}`);
+    for (const l of f.message.split('\n').slice(-5)) io.out(`    ${l}`);
+    const rerun = runs.get(f.source);
+    if (rerun !== undefined) io.out(`    re-run: ${rerun}`);
   }
   io.out(`Baselined: ${report.findings.filter((f) => f.baselined).length}`);
   io.out(`Waived: ${report.findings.filter((f) => f.waived).length}`);

@@ -41,14 +41,14 @@
   dont: Don't skip, delete or loosen tests, or add ts-ignore, eslint-disable or any to silence errors.
 
 - id: AI-005
-  title: No placeholders, fake data or bypasses
+  title: No placeholders, fake data or bypasses in production code
   class: mandatory
   level: ai
   severity: blocking
   enforce: { by: review }
   why: Stubs and temporary bypasses reach production when nobody notices them.
   do: Implement the real behaviour, or stop and say exactly what is missing.
-  dont: Don't leave TODO stubs, hard-coded fake data, mock responses or temporary bypasses in a change.
+  dont: Don't leave TODO stubs, hard-coded fake data, mock responses or temporary bypasses in production code. Mocks in tests are fine.
 
 - id: AI-006
   title: Minimal diffs

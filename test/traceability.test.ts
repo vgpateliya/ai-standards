@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { checkTraceability } from '../src/traceability.js';
 import type { Domain, DomainRule } from '../src/types.js';
@@ -52,5 +52,30 @@ describe('checkTraceability', () => {
   it('ignores draft and recommended rules', () => {
     const d = dom(rule({ status: 'draft' }), rule({ id: 'BIZ-002', class: 'recommended' }));
     expect(checkTraceability(repo({}), d)).toEqual([]);
+  });
+  it('a bad entry is missing-file and does not hide other rules', () => {
+    const root = repo({ 'dir/x.txt': 'BIZ-003', 'ok.test.ts': 'BIZ-003' });
+    const d = dom(
+      rule({ verified_by: [{ type: 'test', ref: 'dir', reviewed: true }] }),
+      rule({ id: 'BIZ-002', verified_by: [{ type: 'test', reviewed: true } as never, null as never] }),
+      rule({ id: 'BIZ-003', verified_by: [{ type: 'test', ref: 'ok.test.ts', reviewed: false }] }),
+    );
+    expect(checkTraceability(root, d)).toEqual([
+      { ruleId: 'BIZ-001', problem: 'missing-file' },
+      { ruleId: 'BIZ-002', problem: 'missing-file' },
+      { ruleId: 'BIZ-003', problem: 'not-reviewed' },
+    ]);
+  });
+  it('a ref outside the repo is missing-file', () => {
+    const outside = repo({ 'secret.txt': 'BIZ-001' });
+    const root = repo({});
+    const d = dom(
+      rule({ verified_by: [{ type: 'policy', ref: join('..', basename(outside), 'secret.txt'), reviewed: true }] }),
+      rule({ id: 'BIZ-002', verified_by: [{ type: 'policy', ref: join(outside, 'secret.txt'), reviewed: true }] }),
+    );
+    expect(checkTraceability(root, d)).toEqual([
+      { ruleId: 'BIZ-001', problem: 'missing-file' },
+      { ruleId: 'BIZ-002', problem: 'missing-file' },
+    ]);
   });
 });

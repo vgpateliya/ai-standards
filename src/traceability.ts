@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync, statSync } from 'node:fs';
+import { isAbsolute, relative, resolve, sep } from 'node:path';
 import type { Domain } from './types.js';
 
 export interface TraceGap {
@@ -7,11 +7,25 @@ export interface TraceGap {
   problem: 'no-verification' | 'missing-file' | 'id-not-in-file' | 'not-reviewed';
 }
 
+/** Reads a file inside root, or returns null for a bad ref, a folder, an unreadable file or a path outside root. */
+function readInRoot(root: string, ref: unknown): string | null {
+  if (typeof ref !== 'string' || ref.trim() === '') return null;
+  const file = resolve(root, ref);
+  const rel = relative(resolve(root), file);
+  if (rel === '' || isAbsolute(rel) || rel.split(sep)[0] === '..') return null;
+  try {
+    if (!statSync(file).isFile()) return null;
+    return readFileSync(file, 'utf8');
+  } catch {
+    return null;
+  }
+}
+
 export function checkTraceability(root: string, domain: Domain): TraceGap[] {
   const gaps: TraceGap[] = [];
   for (const rule of domain.rules) {
     if (rule.status !== 'confirmed' || rule.class !== 'mandatory') continue;
-    const entries = rule.verified_by ?? [];
+    const entries = Array.isArray(rule.verified_by) ? rule.verified_by : [];
     if (entries.length === 0) {
       gaps.push({ ruleId: rule.id, problem: 'no-verification' });
       continue;
@@ -22,21 +36,18 @@ export function checkTraceability(root: string, domain: Domain): TraceGap[] {
     let anyFileMentions = false;
     let anyFileBased = false;
     for (const e of entries) {
-      let passes = true;
-      if (e.type === 'review') {
+      if (e?.type === 'review') {
         anyReview = true;
-      } else {
-        anyFileBased = true;
-        const file = join(root, e.ref);
-        if (!existsSync(file)) {
-          passes = false;
-        } else {
-          anyFileExists = true;
-          if (readFileSync(file, 'utf8').includes(rule.id)) anyFileMentions = true;
-          else passes = false;
-        }
+        if (e.reviewed) verified = true;
+        continue;
       }
-      if (passes && e.reviewed) verified = true;
+      anyFileBased = true;
+      const text = readInRoot(root, e?.ref);
+      if (text === null) continue; // missing-file for this entry
+      anyFileExists = true;
+      if (!text.includes(rule.id)) continue;
+      anyFileMentions = true;
+      if (e.reviewed) verified = true;
     }
     if (verified) continue;
     let problem: TraceGap['problem'];

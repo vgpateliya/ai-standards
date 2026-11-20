@@ -54,4 +54,11 @@ describe('standards content', () => {
       expect('source' in r && r.source.startsWith(standardsDir), r.id).toBe(true);
     }
   });
+  it('AI-005 limits the ban on mocks to production code; API-003 maps 429', () => {
+    const { byId } = loadCatalog(standardsDir);
+    const ai5 = byId.get('AI-005')!;
+    expect(ai5.title).toContain('in production code');
+    expect(ai5.dont).toContain('in production code');
+    expect(byId.get('API-003')!.do).toContain('429');
+  });
 });

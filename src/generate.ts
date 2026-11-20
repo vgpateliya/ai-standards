@@ -1,31 +1,40 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Catalog, Profile } from './types.js';
+import { tagsInPlay } from './resolve.js';
+import type { Catalog, Profile, Rule } from './types.js';
 
 const START = '<!-- zs:start -->';
 const END = '<!-- zs:end -->';
 const MAX_MANDATORY = 25;
 
 function buildBlock(catalog: Catalog, profile: Profile): string {
-  const tags = new Set(profile.apps.flatMap((a) => a.tags));
-  const ai = catalog.rules.filter((r) => r.level === 'ai').sort((a, b) => a.id.localeCompare(b.id));
+  const tags = new Set(tagsInPlay(profile));
+  const byId = (a: Rule, b: Rule): number => a.id.localeCompare(b.id);
+  const tagged = (r: Rule): boolean => !r.tags?.length || r.tags.some((t) => tags.has(t));
+  const ai = catalog.rules.filter((r) => r.level === 'ai').sort(byId);
+  const principles = catalog.rules.filter((r) => r.level === 'principle' && tagged(r)).sort(byId);
+  // Non-waivable rules go first so the cap can never drop them.
   const mandatory = catalog.rules
-    .filter((r) => r.class === 'mandatory' && r.level !== 'ai'
-      && (!r.tags?.length || r.tags.some((t) => tags.has(t))))
-    .sort((a, b) => a.id.localeCompare(b.id))
+    .filter((r) => r.class === 'mandatory' && r.level !== 'ai' && r.level !== 'principle' && tagged(r))
+    .sort((a, b) => Number(a.waivable !== false) - Number(b.waivable !== false) || byId(a, b))
     .slice(0, MAX_MANDATORY);
-  const line = (r: { id: string; title: string }) => `- ${r.id}: ${r.title}`;
+  const line = (r: Rule): string => `- ${r.id}: ${r.title}`;
+  const aiLine = (r: Rule): string => `- ${r.id}: ${r.title.replace(/\.$/, '')}. ${r.do}`;
   return [
     START,
     'This repo follows the Zignuts engineering standards. Keep changes small, safe, and traceable to a rule.',
     '',
     'AI rules:',
-    ...ai.map(line),
+    ...ai.map(aiLine),
     '',
     'Mandatory rules for this repo:',
     ...mandatory.map(line),
     '',
+    'Principles:',
+    ...principles.map(line),
+    '',
     'Before changing code, run `zs brief --paths <files>` (or `--diff`) and follow it. Run `zs check` before committing.',
+    'Run `zs explain <ID>` to read any rule in full.',
     END,
   ].join('\n');
 }

@@ -1,11 +1,11 @@
-import type { Profile, Resolution, Rule } from './types.js';
+import type { Resolution, Rule } from './types.js';
 
 const MAX_LINES = 40;
 
-export function renderBrief(res: Resolution, profile: Profile): string {
-  const suffix = profile.confirmed ? '' : ' (profile not confirmed)';
+export function renderBrief(res: Resolution): string {
+  const small = res.path === 'small' && res.reasons.length === 1 && res.reasons[0] === 'small change';
   const head = [
-    `Brief: ${res.path} change (${res.reasons.join('; ')})${suffix}`,
+    small ? 'Brief: small change' : `Brief: ${res.path} change (${res.reasons.join('; ')})`,
     `Tags: ${res.tags.length > 0 ? res.tags.join(', ') : 'none'}`,
   ];
   const tail = `Checks: ${res.checks.length > 0 ? res.checks.join(', ') : 'none'}`;
@@ -28,6 +28,6 @@ export function renderBrief(res: Resolution, profile: Profile): string {
   if (full.length <= MAX_LINES) return full.join('\n');
 
   const others = [...recommended, ...contextual];
-  const also = others.length > 0 ? [`Also applies: ${others.map((r) => r.id).join(', ')}`] : [];
+  const also = others.length > 0 ? [`Also applies: ${others.map((r) => r.id).join(', ')} (run zs explain <ID>)`] : [];
   return [...head, ...business, ...mandatoryLines, ...also, tail].join('\n');
 }

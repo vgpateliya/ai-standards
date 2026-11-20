@@ -38,6 +38,7 @@ describe('cli', () => {
     expect(await run('brief', '--paths', 'src/routes/a.ts')).toBe(0);
     expect(out.join('\n')).toContain('SEC-001');
     expect(err.join('\n')).toContain('Profile not confirmed');
+    expect(out.join('\n')).not.toContain('not confirmed');
   });
 
   it('check in observe mode exits 0', async () => {
@@ -208,5 +209,68 @@ describe('cli', () => {
       expect(await run('brief', '--diff')).toBe(0);
       expect(err.join('\n')).not.toContain('failed');
     });
+  });
+
+  const writePolicy = (text: string) => writeFileSync(join(root, '.standards', 'policy.yaml'), text);
+
+  it('check prints the rule, real severity, last output lines and the re-run command', async () => {
+    await run('init');
+    writePolicy([
+      'standards: 0.1.0', 'adoption: guide', 'checks:',
+      '  - id: t', '    run: "for i in 1 2 3 4 5 6 7; do echo l$i; done; exit 3"', '    rules: [CODE-001, P-001]', '',
+    ].join('\n'));
+    out = [];
+    expect(await run('check')).toBe(0);
+    const text = out.join('\n');
+    const block = (id: string, sev: string) => [`- ${id} [${sev}] t`,
+      '    l3', '    l4', '    l5', '    l6', '    l7',
+      '    re-run: for i in 1 2 3 4 5 6 7; do echo l$i; done; exit 3'].join('\n');
+    expect(text).toContain(block('CODE-001', 'blocking'));
+    expect(text).toContain(block('P-001', 'info'));
+  });
+
+  it('check rejects an empty policy.yaml with one line naming the file', async () => {
+    await run('init');
+    writePolicy('');
+    err = [];
+    expect(await run('check')).toBe(1);
+    expect(err).toHaveLength(1);
+    expect(err[0]).toMatch(/policy\.yaml: .*mapping/);
+  });
+
+  it('explain prints a catalog rule without a .standards folder', async () => {
+    expect(await run('explain', 'SEC-001')).toBe(0);
+    const text = out.join('\n');
+    expect(text.split('\n')[0]).toMatch(/^SEC-001: \S/);
+    for (const s of ['Class: mandatory', 'Level: ', 'Severity: blocking', 'Waivable: no', 'Tags: ',
+      'Why: ', 'Do: ', 'Enforce: ', 'Source: standards/rules/security.yaml']) {
+      expect(text).toContain(s);
+    }
+    expect(text).toMatch(/\n(Don't|Fix): /);
+  });
+
+  it('explain prints a business rule from domain.yaml', async () => {
+    await run('init');
+    writeFileSync(join(root, '.standards', 'domain.yaml'), [
+      'rules:', '  - id: ORD-001', '    statement: Shipped orders cannot be cancelled.', '    class: mandatory',
+      '    status: confirmed', '    paths: [src/orders/**]', '    verified_by:',
+      '      - { type: test, ref: test/orders.test.ts, reviewed: true }', ''].join('\n'));
+    out = [];
+    expect(await run('explain', 'ORD-001')).toBe(0);
+    expect(out.join('\n')).toBe([
+      'ORD-001: Shipped orders cannot be cancelled.', 'Class: mandatory', 'Status: confirmed',
+      'Paths: src/orders/**', 'Verified by:', '- test test/orders.test.ts (reviewed)',
+      'Source: .standards/domain.yaml'].join('\n'));
+  });
+
+  it('explain rejects an unknown or missing ID', async () => {
+    expect(await run('explain', 'NOPE-001')).toBe(1);
+    expect(err.join('\n')).toContain('Unknown rule: NOPE-001');
+    err = [];
+    expect(await run('explain')).toBe(1);
+    expect(err.join('\n')).toContain('explain needs a rule ID');
+    out = [];
+    await run('--help');
+    expect(out.join('\n')).toContain('explain <ID>');
   });
 });

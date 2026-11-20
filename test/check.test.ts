@@ -93,12 +93,54 @@ describe('runCheck', () => {
     expect(r.findings[0].waived).toBe(false);
     expect(r.exitCode).toBe(1);
   });
-  it('unknown rule id adds an error and is not blocking', () => {
+  it('unknown rule id adds an error; enforce exits 1, guide exits 0', () => {
     const p = policy({ checks: [{ id: 'x', run: 'x', rules: ['NOPE-001'] }] });
     const r = runCheck(root(), { ...base, policy: p, exec: fail() });
     expect(r.errors).toEqual(['unknown rule NOPE-001 in check x']);
     expect(r.findings[0].blocking).toBe(false);
-    expect(r.exitCode).toBe(0);
+    expect(r.exitCode).toBe(1);
+    const g = runCheck(root(), { ...base, policy: { ...p, adoption: 'guide' }, exec: fail() });
+    expect(g.errors).toEqual(['unknown rule NOPE-001 in check x']);
+    expect(g.exitCode).toBe(0);
+  });
+  it('any config error fails enforce even when no check fails', () => {
+    const ok = () => ({ code: 0, output: '' });
+    const offSec = policy({ rules: { 'SEC-001': { level: 'off' } } });
+    expect(runCheck(root(), { ...base, policy: offSec, exec: ok }).exitCode).toBe(1);
+    const waiveSec = policy({ waivers: [{ rule: 'SEC-001', reason: 'r', expires: '2027-01-01', approvedBy: 'a' }] });
+    expect(runCheck(root(), { ...base, policy: waiveSec, exec: ok }).exitCode).toBe(1);
+    const expired = policy({ waivers: [{ rule: 'CODE-002', reason: 'r', expires: '2026-01-01', approvedBy: 'a' }] });
+    expect(runCheck(root(), { ...base, policy: expired, exec: ok }).exitCode).toBe(1);
+    expect(runCheck(root(), { ...base, policy: { ...expired, adoption: 'guide' }, exec: ok }).exitCode).toBe(0);
+    const d: Domain = { ...domain, rules: [{ id: 'CODE-001', statement: 's', class: 'mandatory', status: 'draft' }] };
+    expect(runCheck(root(), { ...base, domain: d, policy: policy(), exec: ok }).exitCode).toBe(1);
+  });
+  it('invalid and duplicate business rule ids are errors', () => {
+    const d: Domain = { ...domain, rules: [
+      { id: 'ord-1', statement: 's', class: 'mandatory', status: 'draft' },
+      { id: 'ORD-001', statement: 's', class: 'mandatory', status: 'draft' },
+      { id: 'ORD-001', statement: 't', class: 'recommended', status: 'draft' }] };
+    const r = runCheck(root(), { ...base, domain: d, policy: policy({ checks: [] }) });
+    expect(r.errors).toEqual([
+      'business rule id "ord-1" must look like ABC-001', 'business rule ORD-001 is duplicated']);
+    expect(r.exitCode).toBe(1);
+    expect(runCheck(root(), { ...base, domain: d, policy: policy({ checks: [], adoption: 'guide' }) }).exitCode).toBe(0);
+  });
+  it('a baseline never hides a non-waivable rule', () => {
+    const p = policy({ checks: [{ id: 'sec', run: 'x', rules: ['SEC-001', 'CODE-001'] }] });
+    const r = runCheck(root(), { ...base, policy: p, exec: fail(),
+      baseline: new Set(['sec:SEC-001', 'sec:CODE-001']) });
+    expect(r.findings.map((f) => [f.ruleId, f.baselined])).toEqual([['SEC-001', false], ['CODE-001', true]]);
+    expect(r.exitCode).toBe(1);
+  });
+  it('drops the npm banner and blank lines from the message', () => {
+    const output = '\n> pkg@1.0.0 lint\n> eslint .\n\nsrc/a.ts 1:1 error bad\n\n1 problem\n';
+    const r = runCheck(root(), { ...base, policy: policy(), exec: fail(output) });
+    expect(r.findings[0].message).toBe('src/a.ts 1:1 error bad\n1 problem');
+  });
+  it('says the exit code when a failing check prints nothing useful', () => {
+    const r = runCheck(root(), { ...base, policy: policy(), exec: () => ({ code: 2, output: '\n> pkg@1.0.0 lint\n> exit 2\n' }) });
+    expect(r.findings[0].message).toBe('exited with code 2 and no output');
   });
   it('domain rule ids are known; mandatory ones block', () => {
     const d: Domain = { ...domain, rules: [
@@ -130,13 +172,14 @@ describe('runCheck', () => {
       message: 'BIZ-001: no-verification', blocking: true, baselined: false, waived: false }]);
     expect(r.exitCode).toBe(1);
   });
-  it('traceability exceptions become errors and the run continues', () => {
+  it('a traceability ref that is a folder is a missing-file finding, not an error', () => {
     const dir = root();
     const d: Domain = { ...domain, rules: [{ id: 'BIZ-001', statement: 's', class: 'mandatory',
       status: 'confirmed', verified_by: [{ type: 'test', ref: '.', reviewed: true }] }] };
     const r = runCheck(dir, { ...base, domain: d, policy: policy(), exec: fail() });
-    expect(r.errors.some((e) => e.startsWith('traceability failed: '))).toBe(true);
-    expect(r.findings.length).toBe(2);
+    expect(r.errors).toEqual([]);
+    expect(r.findings.map((f) => f.message).at(-1)).toBe('BIZ-001: missing-file');
+    expect(r.findings.length).toBe(3);
   });
   it('default exec runs shell commands', () => {
     const p = policy({ checks: [
