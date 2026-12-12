@@ -1,25 +1,24 @@
-# Zignuts standards: developer guide
+# Engineering standards: developer guide
 
-`zs` gives your AI assistant the right Zignuts rules for each change and checks the result.
+`zs` gives your AI assistant the right engineering rules for each change and checks the result.
 You keep working as usual. This page is all you need to use it.
 
 ## 1. Set up a repo (once, about 15 minutes)
 
 ```sh
-npm i -D git+ssh://git@github.com/vimalp-zignuts/zignuts-ai-standards.git
+npm i -D git+https://github.com/vgpateliya/ai-standards.git
 npx zs init
 ```
 
-Run this in the project repo, not in this standards repo. The standards repo is private, so ask
-for access first. The package builds itself on install.
+Run this in the project repo, not in this standards repo. The package builds itself on install.
 To use a local clone instead, run `npm install` in it (this also builds it), then
-`npm i -D /path/to/zignuts-ai-standards`.
+`npm i -D /path/to/ai-standards`.
 
-npm is the supported way to install. Newer npm versions may warn that `@zignuts/standards` has
+npm is the supported way to install. Newer npm versions may warn that `ai-standards` has
 install scripts. If `npx zs --help` fails after install, run
-`npm install-scripts approve @zignuts/standards` and install again.
+`npm install-scripts approve ai-standards` and install again.
 With pnpm (`pnpm add -D`), pnpm may block the build step in the same way: run
-`pnpm approve-builds`, approve `@zignuts/standards`, and install again.
+`pnpm approve-builds`, approve `ai-standards`, and install again.
 
 `zs init` detects your stack and writes:
 

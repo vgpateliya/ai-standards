@@ -22,7 +22,7 @@ function buildBlock(catalog: Catalog, profile: Profile): string {
   const aiLine = (r: Rule): string => `- ${r.id}: ${r.title.replace(/\.$/, '')}. ${r.do}`;
   return [
     START,
-    'This repo follows the Zignuts engineering standards. Keep changes small, safe, and traceable to a rule.',
+    'This repo follows the engineering standards. Keep changes small, safe, and traceable to a rule.',
     '',
     'AI rules:',
     ...ai.map(aiLine),

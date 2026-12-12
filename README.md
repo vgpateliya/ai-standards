@@ -1,6 +1,6 @@
-# @zignuts/standards
+# ai-standards
 
-The Zignuts engineering standards as data, plus `zs`, a small CLI that applies them to a project.
+Engineering standards as data, plus `zs`, a small CLI that applies them to a project.
 `zs` detects a repo's stack, gives AI assistants a short brief of the rules that apply to each
 change, and checks the result. Developers start with [docs/GUIDE.md](docs/GUIDE.md).
 

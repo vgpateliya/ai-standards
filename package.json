@@ -1,5 +1,5 @@
 {
-  "name": "@zignuts/standards",
+  "name": "ai-standards",
   "version": "0.1.0",
   "type": "module",
   "bin": {

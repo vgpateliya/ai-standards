@@ -1,8 +1,8 @@
-# Zignuts AI Standards Foundation Implementation Plan
+# AI Standards Foundation Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Build the first usable version of the Zignuts standards system: a rule catalog, repo templates for business rules and policy, and a `zs` CLI (`init`, `profile`, `brief`, `check`, `generate`) for TypeScript/JavaScript repos, piloted on a copy of pilot project 1.
+**Goal:** Build the first usable version of the AI standards system: a rule catalog, repo templates for business rules and policy, and a `zs` CLI (`init`, `profile`, `brief`, `check`, `generate`) for TypeScript/JavaScript repos, piloted on a copy of pilot project 1.
 
 **Architecture:** Standards live as YAML data in `standards/` (principles, AI rules, rule catalog, templates). A small Node CLI detects a repo's profile from its manifests, resolves the rules that apply to a change, renders a short brief, generates the managed block of the repo's `AGENTS.md`, and runs the repo's own checks plus a business-rule traceability check against a ratchet baseline. Everything a repo owns lives in its `.standards/` folder.
 
@@ -134,7 +134,7 @@ export interface CheckReport { findings: Finding[]; errors: string[]; exitCode: 
 **Interfaces:**
 - Produces: `readYamlFile<T>(file: string): T` (throws `YamlFileError` whose message is `"<file>: <reason>"`), `writeYamlFile(file: string, data: unknown): void`, `loadCatalog(dir: string): Catalog` (reads `*.yaml` in `dir` and `dir/rules/`, each file a YAML list of rules; throws `CatalogError` with `problems: string[]` listing every problem at once).
 
-- [ ] **Step 1:** `package.json` with `name: "@zignuts/standards"`, `version: "0.1.0"`, `type: "module"`, `bin: { "zs": "dist/cli.js" }`, `files: ["dist", "standards"]`, `engines.node: ">=20"`, scripts `build` (`tsc`), `test` (`vitest run`), `typecheck` (`tsc --noEmit`). `tsconfig.json`: `module`/`moduleResolution` `NodeNext`, `target ES2022`, `strict`, `outDir dist`, `rootDir src`. Install deps.
+- [ ] **Step 1:** `package.json` with `name: "ai-standards"`, `version: "0.1.0"`, `type: "module"`, `bin: { "zs": "dist/cli.js" }`, `files: ["dist", "standards"]`, `engines.node: ">=20"`, scripts `build` (`tsc`), `test` (`vitest run`), `typecheck` (`tsc --noEmit`). `tsconfig.json`: `module`/`moduleResolution` `NodeNext`, `target ES2022`, `strict`, `outDir dist`, `rootDir src`. Install deps.
 - [ ] **Step 2: Write failing tests** in `test/catalog.test.ts`:
   - `loads valid rules and indexes by id` — fixture with 2 rules → `rules.length === 2`, `byId.get('SEC-001').source` ends with `security.yaml`.
   - `reports every problem at once` — fixture with a duplicate ID, a bad ID `sec-1`, a missing `why`, and `waivable: false` on a `recommended` rule → `CatalogError.problems.length === 4`.
@@ -317,7 +317,7 @@ CLI commands (via `node:util` `parseArgs`); the standards directory is resolved 
 **Interfaces:**
 - Consumes: the built CLI.
 
-- [ ] **Step 1:** Write `docs/GUIDE.md`, at most ~120 lines, six sections matching the spec's "What developers get": Set up, Add business rules, Work as usual, Read a failure, When a rule doesn't fit, Stay current. Install command for now: `npm i -D git+ssh://<repo-url>` with a note that the URL is set once the repo is on the Zignuts GitHub; local use: `npx --prefix <path-to-zignuts-ai-standards> zs …`.
+- [ ] **Step 1:** Write `docs/GUIDE.md`, at most ~120 lines, six sections matching the spec's "What developers get": Set up, Add business rules, Work as usual, Read a failure, When a rule doesn't fit, Stay current. Install command for now: `npm i -D git+ssh://<repo-url>` with a note that the URL is set once the repo is on GitHub; local use: `npx --prefix <path-to-ai-standards> zs …`.
 - [ ] **Step 2:** Write `README.md`: what the repo is, folder map, how to add a rule (fields, ID prefixes, review by the domain owner), how to run tests.
 - [ ] **Step 3: Pilot dry run.** Copy the pilot project's backend and frontend repos to a temp directory with `rsync -a --exclude node_modules --exclude .git --exclude dist --exclude .env`, run `zs init`, `zs brief --paths src/routes/<a real route file>`, `zs check` (observe) in each copy. Never write to the real pilot repos.
 - [ ] **Step 4:** Record in `docs/pilot/pilot-1-dry-run.md`: detected profile, brief output, check output, and any detection or rule gaps found. Fix gaps in `DEP_TAGS` or rules that the dry run reveals, with a test for each fix.
